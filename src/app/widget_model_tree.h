@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../base/application_item.h"
+#include "../base/signal.h"
 #include "../gui/gui_document.h"
 
 #include <QtWidgets/QWidget>
@@ -13,6 +14,7 @@
 #include <memory>
 
 class QItemSelection;
+class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -42,6 +44,11 @@ public:
 
     WidgetModelTree_UserActions createUserActions(QObject* parent);
 
+    void setFilterText(const QString& text);
+    QString filterText() const;
+    void clearFilter();
+    void locateNode(const DocumentTreeNode& node);
+
     // For builders
     static void addPrototypeBuilder(BuilderPtr builder);
 
@@ -51,6 +58,9 @@ public:
 
     static bool holdsDocument(const QTreeWidgetItem* treeItem);
     static bool holdsDocumentTreeNode(const QTreeWidgetItem* treeItem);
+
+signals:
+    void contextMenuRequested(const QPoint& globalPos);
 
 private:
     void onDocumentAdded(const DocumentPtr& doc);
@@ -84,12 +94,17 @@ private:
     WidgetModelTreeBuilder* findSupportBuilder(const DocumentPtr& doc) const;
     WidgetModelTreeBuilder* findSupportBuilder(const DocumentTreeNode& entityNode) const;
 
+    void applyFilter(const QString& text);
+    bool applyFilterRecursive(QTreeWidgetItem* item, const QString& needle);
+
     class Ui_WidgetModelTree* m_ui = nullptr;
+    QLineEdit* m_editSearch = nullptr;
     GuiApplication* m_guiApp = nullptr;
     std::vector<BuilderPtr> m_vecBuilder;
     QString m_refItemTextTemplate;
     QMetaObject::Connection m_connTreeModelDataChanged;
     QMetaObject::Connection m_connTreeWidgetDocumentSelectionChanged;
+    std::vector<SignalConnectionHandle> m_vecSignalConn;
 };
 
 } // namespace Mayo

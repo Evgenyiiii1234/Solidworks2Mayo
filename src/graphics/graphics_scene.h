@@ -68,6 +68,9 @@ public:
     bool isObjectVisible(const GraphicsObjectPtr& object) const;
     void setObjectVisible(const GraphicsObjectPtr& object, bool on);
 
+    void setObjectTransparency(const GraphicsObjectPtr& object, double value);
+    void unsetObjectTransparency(const GraphicsObjectPtr& object);
+
     gp_Trsf objectTransformation(const GraphicsObjectPtr& object) const;
     void setObjectTransformation(const GraphicsObjectPtr& object, const gp_Trsf& trsf);
 

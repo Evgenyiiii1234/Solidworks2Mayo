@@ -258,10 +258,14 @@ MeasureDisplayCircleDiameter::MeasureDisplayCircleDiameter(const MeasureCircle& 
 void MeasureDisplayCircleDiameter::update(const MeasureDisplayConfig& config)
 {
     const QuantityLength diameter = 2 * m_circle.Radius() * Quantity_Millimeter;
+    const QuantityLength radius = m_circle.Radius() * Quantity_Millimeter;
     const auto trDiameter = UnitSystem::translateLength(diameter, config.lengthUnit);
+    const auto trRadius = UnitSystem::translateLength(radius, config.lengthUnit);
     const auto strDiameter = BaseMeasureDisplay::text(trDiameter, config);
+    const auto strRadius = BaseMeasureDisplay::text(trRadius, config);
     this->setText(fmt::format(
-        MeasureDisplayI18N::textIdTr("Diameter: {0}{1}"), strDiameter, trDiameter.strUnit
+        MeasureDisplayI18N::textIdTr("Diameter: Φ{0}{1} (R{2}{3})"),
+        strDiameter, trDiameter.strUnit, strRadius, trRadius.strUnit
     ));
 
     BaseMeasureDisplay::setTextLabel(m_gfxDiameterText, fmt::format(MeasureDisplayI18N::textIdTr("Ø{0}"), strDiameter));
@@ -307,6 +311,12 @@ void MeasureDisplayDistance::update(const MeasureDisplayConfig& config)
 {
     const auto trLength = UnitSystem::translateLength(m_dist.value, config.lengthUnit);
     const auto strLength = BaseMeasureDisplay::text(trLength, config);
+    const auto trDx = UnitSystem::translateLength(m_dist.deltaX, config.lengthUnit);
+    const auto trDy = UnitSystem::translateLength(m_dist.deltaY, config.lengthUnit);
+    const auto trDz = UnitSystem::translateLength(m_dist.deltaZ, config.lengthUnit);
+    const auto strDx = BaseMeasureDisplay::text(trDx, config);
+    const auto strDy = BaseMeasureDisplay::text(trDy, config);
+    const auto strDz = BaseMeasureDisplay::text(trDz, config);
     auto fnStrDistanceType = [](MeasureDistance::Type distType) -> std::string_view {
         switch(distType) {
         case MeasureDistance::Type::Mininmum:
@@ -320,17 +330,40 @@ void MeasureDisplayDistance::update(const MeasureDisplayConfig& config)
 
     if (this->sumCount() > 1) {
         this->setText(fmt::format(
-            MeasureDisplayI18N::textIdTr("{0}: {1}{2}"), this->sumTextOr({}), strLength, trLength.strUnit
+            MeasureDisplayI18N::textIdTr("{0}: {1}{2}<br>ΔX: {3}{4}  ΔY: {5}{6}  ΔZ: {7}{8}"),
+            this->sumTextOr({}), strLength, trLength.strUnit,
+            strDx, trDx.strUnit, strDy, trDy.strUnit, strDz, trDz.strUnit
         ));
     }
     else {
+        std::string strHole;
+        auto fnAppendHole = [&](int idx, const std::optional<QuantityLength>& optDia) {
+            if (!optDia)
+                return;
+
+            const auto trDia = UnitSystem::translateLength(*optDia, config.lengthUnit);
+            const auto trRad = UnitSystem::translateLength(*optDia / 2., config.lengthUnit);
+            strHole += fmt::format(
+                MeasureDisplayI18N::textIdTr("<br>Hole{0}: Φ{1}{2} (R{3}{4})"),
+                idx,
+                BaseMeasureDisplay::text(trDia, config), trDia.strUnit,
+                BaseMeasureDisplay::text(trRad, config), trRad.strUnit
+            );
+        };
+        fnAppendHole(1, m_dist.hole1Diameter);
+        fnAppendHole(2, m_dist.hole2Diameter);
+
         this->setText(fmt::format(
-            MeasureDisplayI18N::textIdTr("{0}: {1}{2}<br>Point1: {3}<br>Point2: {4}"),
+            MeasureDisplayI18N::textIdTr("{0}: {1}{2}<br>ΔX: {3}{4}  ΔY: {5}{6}  ΔZ: {7}{8}<br>Point1: {9}<br>Point2: {10}{11}"),
             fnStrDistanceType(m_dist.type),
             strLength,
             trLength.strUnit,
+            strDx, trDx.strUnit,
+            strDy, trDy.strUnit,
+            strDz, trDz.strUnit,
             BaseMeasureDisplay::text(m_dist.pnt1, config),
-            BaseMeasureDisplay::text(m_dist.pnt2, config)
+            BaseMeasureDisplay::text(m_dist.pnt2, config),
+            strHole
         ));
     }
 
@@ -354,6 +387,11 @@ void MeasureDisplayDistance::sumAdd(const IMeasureDisplay& other)
 {
     const auto& otherDist = dynamic_cast<const MeasureDisplayDistance&>(other);
     m_dist.value += otherDist.m_dist.value;
+    m_dist.deltaX += otherDist.m_dist.deltaX;
+    m_dist.deltaY += otherDist.m_dist.deltaY;
+    m_dist.deltaZ += otherDist.m_dist.deltaZ;
+    m_dist.hole1Diameter.reset();
+    m_dist.hole2Diameter.reset();
     BaseMeasureDisplay::sumAdd(other);
 }
 

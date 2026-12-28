@@ -27,6 +27,9 @@ public:
 
     void setMeasureOn(bool on);
 
+    QString copyableText() const;
+    void copyResultsToClipboard();
+
     static void addTool(std::unique_ptr<IMeasureTool> tool);
 
 signals:

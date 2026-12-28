@@ -15,8 +15,12 @@
 
 #include <Aspect_TypeOfTriedronPosition.hxx>
 #include <Bnd_Box.hxx>
+#include <Graphic3d_Camera.hxx>
+#include <Quantity_Color.hxx>
+#include <TopoDS_Shape.hxx>
 #include <V3d_View.hxx>
 #include <functional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -93,6 +97,47 @@ public:
     CheckState nodeVisibleState(TreeNodeId nodeId) const;
     void setNodeVisible(TreeNodeId nodeId, bool on);
 
+    // -- Isolate / Show All
+    bool isIsolateActive() const { return m_isIsolateActive; }
+    void isolateNodes(gsl::span<const TreeNodeId> nodeIds);
+    void exitIsolate();
+    void showAllNodes();
+
+    // -- Per-part transparency
+    void setNodeTransparency(TreeNodeId nodeId, double transparency);
+    double nodeTransparency(TreeNodeId nodeId) const;
+    GraphicsObjectPtr materializeUniqueGraphicsObject(TreeNodeId nodeId);
+
+    // -- Temporary automatic per-part coloring
+    void setAutoPartColoring(bool on);
+    bool isAutoPartColoringOn() const { return m_isAutoPartColoringOn; }
+
+    // -- Camera & visibility snapshots (hot-reload)
+    struct CameraState {
+        bool isValid = false;
+        gp_Pnt eye;
+        gp_Pnt center;
+        gp_Dir up;
+        double scale = 1.0;
+        double fovy = 45.0;
+        Graphic3d_Camera::Projection projectionType = Graphic3d_Camera::Projection_Orthographic;
+    };
+    CameraState captureCameraState() const;
+    void restoreCameraState(const CameraState& state);
+
+    struct VisibilitySnapshot {
+        std::unordered_map<std::string, CheckState> nodeVisibility;
+        bool isIsolateActive = false;
+        std::unordered_map<std::string, CheckState> isolateSavedVisibility;
+        bool isAutoPartColoringOn = false;
+        std::unordered_map<std::string, double> nodeTransparency;
+    };
+    VisibilitySnapshot captureVisibilitySnapshot() const;
+    void restoreVisibilitySnapshot(const VisibilitySnapshot& snapshot);
+
+    bool skipFitAllOnEntityAdded() const { return m_skipFitAllOnEntityAdded; }
+    void setSkipFitAllOnEntityAdded(bool on) { m_skipFitAllOnEntityAdded = on; }
+
     // -- Exploding
     double explodingFactor() const { return m_explodingFactor; }
     void setExplodingFactor(double t); // Must be in [0,1]
@@ -152,6 +197,7 @@ public:
     mutable Signal<ViewTrihedronMode> signalViewTrihedronModeChanged;
     mutable Signal<Aspect_TypeOfTriedronPosition> signalViewTrihedronCornerChanged;
     mutable Signal<bool> signalOriginTrihedronVisibilityToggled;
+    mutable Signal<bool> signalAutoPartColoringChanged;
 
     // -- Implementation
 private:
@@ -178,8 +224,31 @@ private:
     };
 
     const GraphicsEntity* findGraphicsEntity(TreeNodeId entityTreeNodeId) const;
+    GraphicsEntity* findGraphicsEntity(TreeNodeId entityTreeNodeId);
+    TreeNodeId resolveMappedGraphicsNodeId(TreeNodeId nodeId) const;
+    GraphicsObjectPtr findMappedGraphicsObject(TreeNodeId mappedNodeId) const;
+    std::unordered_map<TreeNodeId, std::string> buildCanonicalNodePaths() const;
+
+    struct AutoColorCustomAspect {
+        TopoDS_Shape subShape;
+        bool isHidden = false;
+        bool hasOwnColor = false;
+        Quantity_Color color;
+        bool hasOwnTransparency = false;
+        double transparency = 0.0;
+    };
+
+    struct AutoColorSnapshot {
+        bool isColoredShape = false;
+        bool hasGlobalColor = false;
+        Quantity_Color globalColor;
+        std::vector<AutoColorCustomAspect> customAspects;
+        bool isMesh = false;
+        Quantity_Color meshInteriorColor;
+    };
 
     void applyExplodingFactor(const GraphicsEntity& entity, double t);
+    void applyExplodingFactor(const GraphicsEntity& entity, const GraphicsEntity::Object& object, double t);
 
     void v3dViewTrihedronDisplay(Aspect_TypeOfTriedronPosition corner);
     void configureViewCubeSizes();
@@ -201,8 +270,14 @@ private:
 
     std::unordered_map<GraphicsObjectDriverPtr, int> m_mapGfxDriverDisplayMode;
     std::unordered_map<TreeNodeId, CheckState> m_mapTreeNodeCheckState;
+    std::unordered_map<TreeNodeId, CheckState> m_isolateSavedVisibility;
+    std::unordered_map<TreeNodeId, double> m_mapNodeTransparency;
+    std::unordered_map<TreeNodeId, AutoColorSnapshot> m_mapAutoColorSnapshot;
 
     double m_explodingFactor = 0.;
+    bool m_isIsolateActive = false;
+    bool m_isAutoPartColoringOn = false;
+    bool m_skipFitAllOnEntityAdded = false;
 };
 
 } // namespace Mayo

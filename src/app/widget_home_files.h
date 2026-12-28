@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "../base/signal.h"
 #include "grid_helper.h"
 #include "list_helper.h"
 class QFileInfo;
@@ -15,6 +16,7 @@ class WidgetHomeFiles : public QWidget {
     Q_OBJECT
 public:
     explicit WidgetHomeFiles(QWidget* parent = nullptr);
+    ~WidgetHomeFiles() override;
 
 signals:
     void newDocumentRequested();
@@ -29,6 +31,7 @@ private:
     GridHelper::View* m_gridView;
     GridHelper::ProxyModel m_gridModel;
     ListHelper::ItemDelegate* m_gridDelegate;
+    SignalConnectionHandle m_connSettingsChanged;
 };
 
 } // namespace Mayo

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../base/document_ptr.h"
+#include "../base/signal.h"
 #include <QtCore/QAbstractListModel>
 #include <vector>
 
@@ -19,6 +20,7 @@ class GuiDocument;
 class GuiDocumentListModel : public QAbstractListModel {
 public:
     GuiDocumentListModel(const GuiApplication* guiApp, QObject* parent = nullptr);
+    ~GuiDocumentListModel() override;
 
     QVariant data(const QModelIndex& index, int role) const override;
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -29,6 +31,9 @@ private:
     void onDocumentNameChanged(const DocumentPtr& doc, const std::string& name);
 
     std::vector<const GuiDocument*> m_vecGuiDocument;
+    SignalConnectionHandle m_connDocNameChanged;
+    SignalConnectionHandle m_connGuiDocAdded;
+    SignalConnectionHandle m_connGuiDocErased;
 };
 
 } // namespace Mayo

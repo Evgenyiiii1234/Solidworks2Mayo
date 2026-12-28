@@ -18,7 +18,7 @@ BEGIN
             VALUE "FileVersion",      "@Mayo_Version@"
             VALUE "InternalName",     "mayo-conv"
             VALUE "OriginalFilename", "mayo-conv.exe"
-            VALUE "ProductName",      "MayoConv"
+            VALUE "ProductName",      "Solidworks2Mayo"
             VALUE "ProductVersion",   "@Mayo_Version@"
             VALUE "LegalCopyright",   "@Mayo_Copyright@"
         END

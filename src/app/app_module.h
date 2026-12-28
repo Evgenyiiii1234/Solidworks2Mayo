@@ -70,6 +70,9 @@ public:
     // Available supported languages
     static const Enumeration& languages();
 
+    // Default language code matched to the system locale ("zh" for Chinese, otherwise "en")
+    static QString defaultLanguageCode();
+
     // Short-name of the current language in use(eg. en=english)
     QString languageCode() const;
 

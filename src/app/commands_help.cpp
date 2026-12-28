@@ -13,6 +13,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QUrl>
 #include <QtGui/QDesktopServices>
+#include <QtGui/QGuiApplication>
 #include <QtCore/QCoreApplication>
 
 namespace Mayo {
@@ -26,7 +27,12 @@ CommandReportBug::CommandReportBug(IAppContext* context)
 
 void CommandReportBug::execute()
 {
-    QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/fougue/mayo/issues")));
+#ifdef SOLIDWORKS2MAYO_ISSUES_URL
+    const QString url = QString::fromUtf8(SOLIDWORKS2MAYO_ISSUES_URL);
+#else
+    const QString url = QStringLiteral("https://github.com/Solidworks2Mayo/Solidworks2Mayo/issues");
+#endif
+    QDesktopServices::openUrl(QUrl(url));
 }
 
 CommandAbout::CommandAbout(IAppContext* context)
@@ -34,7 +40,10 @@ CommandAbout::CommandAbout(IAppContext* context)
 {
     auto action = this->createAction();
     action->setMenuRole(QAction::AboutRole);
-    action->setText(Command::tr("About %1").arg(QCoreApplication::applicationName()));
+    const QString displayName = QGuiApplication::applicationDisplayName().isEmpty()
+        ? QCoreApplication::applicationName()
+        : QGuiApplication::applicationDisplayName();
+    action->setText(Command::tr("About %1").arg(displayName));
 }
 
 void CommandAbout::execute()

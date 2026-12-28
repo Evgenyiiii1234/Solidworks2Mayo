@@ -1,4 +1,7 @@
+build/
 build-*
+dist/
+tests/outputs/
 *.user
 *.user.*
 custom.pri

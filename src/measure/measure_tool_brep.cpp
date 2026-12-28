@@ -142,7 +142,14 @@ gp_Pnt computeShapeCenter(const TopoDS_Shape& shape)
 
     GProp_GProps shapeProps;
     if (shapeType == TopAbs_FACE) {
-        // TODO Consider case where the face is cylindrical
+        const TopoDS_Face& face = TopoDS::Face(shape);
+        if (BRepUtils::isGeometric(face)) {
+            const BRepAdaptor_Surface surf(face);
+            if (surf.GetType() == GeomAbs_Cylinder) {
+                const MeasureCircle circle = MeasureToolBRep::brepCircle(shape);
+                return circle.value.Location();
+            }
+        }
         BRepGProp::SurfaceProperties(shape, shapeProps);
     }
     else if (shapeType == TopAbs_WIRE) {
@@ -347,6 +354,24 @@ TopoDS_Edge tryGetLinearEdge(const TopoDS_Edge& edge)
     return edge;
 }
 
+std::optional<QuantityLength> tryExtractCircleDiameter(const TopoDS_Shape& shape)
+{
+    if (shape.IsNull())
+        return std::nullopt;
+
+    const TopAbs_ShapeEnum type = shape.ShapeType();
+    if (type != TopAbs_EDGE && type != TopAbs_FACE)
+        return std::nullopt;
+
+    try {
+        const MeasureCircle circ = MeasureToolBRep::brepCircle(shape);
+        return 2. * circ.value.Radius() * Quantity_Millimeter;
+    }
+    catch (const IMeasureError&) {
+        return std::nullopt;
+    }
+}
+
 } // namespace
 
 gsl::span<const GraphicsObjectSelectionMode> MeasureToolBRep::selectionModes(MeasureType type) const
@@ -357,7 +382,13 @@ gsl::span<const GraphicsObjectSelectionMode> MeasureToolBRep::selectionModes(Mea
         return modes;
     }
     case MeasureType::CircleCenter:
-    case MeasureType::CircleDiameter:
+    case MeasureType::CircleDiameter: {
+        static const GraphicsObjectSelectionMode modes[] = {
+            AIS_Shape::SelectionMode(TopAbs_EDGE),
+            AIS_Shape::SelectionMode(TopAbs_FACE)
+        };
+        return modes;
+    }
     case MeasureType::Length:
     case MeasureType::Angle: {
         static const GraphicsObjectSelectionMode modes[] = { AIS_Shape::SelectionMode(TopAbs_EDGE) };
@@ -565,7 +596,30 @@ MeasureCircle MeasureToolBRep::brepCircleFromPolygonEdge(const TopoDS_Edge& edge
 
 MeasureCircle MeasureToolBRep::brepCircle(const TopoDS_Shape& shape)
 {
-    throwErrorIf<ErrorCode::NotCircularEdge>(shape.IsNull() || shape.ShapeType() != TopAbs_EDGE);
+    throwErrorIf<ErrorCode::NotCircularEdge>(shape.IsNull());
+
+    if (shape.ShapeType() == TopAbs_FACE) {
+        const TopoDS_Face& face = TopoDS::Face(shape);
+        throwErrorIf<ErrorCode::NotCircularEdge>(!BRepUtils::isGeometric(face));
+        const BRepAdaptor_Surface surf(face);
+        throwErrorIf<ErrorCode::NotCircularEdge>(surf.GetType() != GeomAbs_Cylinder);
+
+        const gp_Cylinder cyl = surf.Cylinder();
+        const double vFirst = surf.FirstVParameter();
+        const double vLast = surf.LastVParameter();
+        const double vMid = (Precision::IsInfinite(vFirst) || Precision::IsInfinite(vLast)) ?
+            0. : 0.5 * (vFirst + vLast);
+        const gp_Pnt center = cyl.Location().Translated(vMid * gp_Vec(cyl.Axis().Direction()));
+        const gp_Circ circle(gp_Ax2(center, cyl.Axis().Direction(), cyl.XAxis().Direction()), cyl.Radius());
+
+        MeasureCircle result;
+        result.pntAnchor = ElCLib::Value(0., circle);
+        result.isArc = false;
+        result.value = circle;
+        return result;
+    }
+
+    throwErrorIf<ErrorCode::NotCircularEdge>(shape.ShapeType() != TopAbs_EDGE);
     const TopoDS_Edge& edge = TopoDS::Edge(shape);
     if (BRepUtils::isGeometric(edge))
         return MeasureToolBRep::brepCircleFromGeometricEdge(edge);
@@ -595,6 +649,11 @@ MeasureDistance MeasureToolBRep::brepMinDistance(
     distResult.pnt1 = dist.PointOnShape1(1);
     distResult.pnt2 = dist.PointOnShape2(1);
     distResult.value = dist.Value() * Quantity_Millimeter;
+    distResult.deltaX = (distResult.pnt2.X() - distResult.pnt1.X()) * Quantity_Millimeter;
+    distResult.deltaY = (distResult.pnt2.Y() - distResult.pnt1.Y()) * Quantity_Millimeter;
+    distResult.deltaZ = (distResult.pnt2.Z() - distResult.pnt1.Z()) * Quantity_Millimeter;
+    distResult.hole1Diameter = tryExtractCircleDiameter(shape1);
+    distResult.hole2Diameter = tryExtractCircleDiameter(shape2);
     distResult.type = MeasureDistance::Type::Mininmum;
     return distResult;
 }
@@ -613,6 +672,11 @@ MeasureDistance MeasureToolBRep::brepCenterDistance(
     distResult.pnt1 = centerOfMass1;
     distResult.pnt2 = centerOfMass2;
     distResult.value = centerOfMass1.Distance(centerOfMass2) * Quantity_Millimeter;
+    distResult.deltaX = (distResult.pnt2.X() - distResult.pnt1.X()) * Quantity_Millimeter;
+    distResult.deltaY = (distResult.pnt2.Y() - distResult.pnt1.Y()) * Quantity_Millimeter;
+    distResult.deltaZ = (distResult.pnt2.Z() - distResult.pnt1.Z()) * Quantity_Millimeter;
+    distResult.hole1Diameter = tryExtractCircleDiameter(shape1);
+    distResult.hole2Diameter = tryExtractCircleDiameter(shape2);
     distResult.type = MeasureDistance::Type::CenterToCenter;
     return distResult;
 }

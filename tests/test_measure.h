@@ -37,6 +37,10 @@ private slots:
 
     void BRepBoundingBox_Sphere_test();
     void BRepBoundingBox_NullShape_test();
+
+    void BRepMassProperties_test();
+    void MeasureToolBRep_HolesAndDeltas_test();
+    void InterferenceDetector_test();
 };
 
 } // namespace Mayo

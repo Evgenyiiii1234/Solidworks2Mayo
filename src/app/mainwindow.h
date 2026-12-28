@@ -8,6 +8,7 @@
 #include "commands_api.h"
 #include "../base/filepath.h"
 #include "../base/messenger.h"
+#include "../base/signal.h"
 #include "../base/task_manager.h"
 #include "../base/text_id.h"
 
@@ -23,6 +24,7 @@ class AppUiState;
 class GuiApplication;
 class GuiDocument;
 class IWidgetMainPage;
+class SolidWorksShortcutFilter;
 class WidgetMainControl;
 class WidgetMainHome;
 
@@ -75,6 +77,7 @@ private:
 
     void updateControlsActivation();
     void updateCurrentPage();
+    void applyShortcutSettings();
 
     IWidgetMainPage* widgetMainPage(IAppContext::Page page) const;
     WidgetMainHome* widgetPageHome() const;
@@ -87,8 +90,12 @@ private:
     CommandContainer m_cmdContainer;
     TaskManager m_taskMgr;
     class Ui_MainWindow* m_ui = nullptr;
+    SolidWorksShortcutFilter* m_shortcutFilter = nullptr;
     std::unordered_map<IAppContext::Page, IWidgetMainPage*> m_mapWidgetPage;
     std::vector<std::function<void()>> m_onCloseCallbacks;
+    SignalConnectionHandle m_connGuiDocAdded;
+    SignalConnectionHandle m_connGuiDocErased;
+    SignalConnectionHandle m_connSettingsChanged;
 };
 
 } // namespace Mayo

@@ -15,6 +15,7 @@
 #include <gp_Pnt.hxx>
 
 #include <gsl/span>
+#include <optional>
 #include <string_view>
 #include <variant>
 
@@ -35,6 +36,13 @@ struct MeasureDistance {
     gp_Pnt pnt2;
     // Length of the distance
     QuantityLength value;
+    // Component deltas along X, Y, Z axes (pnt2 - pnt1)
+    QuantityLength deltaX = 0. * Quantity_Millimeter;
+    QuantityLength deltaY = 0. * Quantity_Millimeter;
+    QuantityLength deltaZ = 0. * Quantity_Millimeter;
+    // Optional diameters when measuring circular edges or cylindrical faces
+    std::optional<QuantityLength> hole1Diameter;
+    std::optional<QuantityLength> hole2Diameter;
     // Distance type
     Type type = Type::None;
 };

@@ -8,8 +8,10 @@
 #include "../gui/v3d_view_controller.h"
 #include "view3d_navigation_style.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QObject>
 #include <QtCore/QPoint>
+#include <QtCore/QTimer>
 #include <gsl/span>
 #include <functional>
 #include <memory>
@@ -33,6 +35,8 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
     void setNavigationStyle(View3dNavigationStyle style);
+    void setRotationDamping(double damping) override;
+    void stopRotationDamping();
 
 protected:
     void redrawView() override;
@@ -45,6 +49,7 @@ private:
     void stopDynamicAction() override;
 
     void setViewCursor(const QCursor& cursor);
+    void releaseViewKeyboard();
 
     std::unique_ptr<IRubberBand> createRubberBand() override;
     struct RubberBand;
@@ -53,9 +58,11 @@ private:
     void handleKeyPress(const QKeyEvent* event);
     void handleKeyRelease(const QKeyEvent* event);
     void handleMouseButtonPress(const QMouseEvent* event);
+    void handleMouseButtonDblClick(const QMouseEvent* event);
     void handleMouseMove(const QMouseEvent* event);
     void handleMouseButtonRelease(const QMouseEvent* event);
     void handleMouseWheel(const QWheelEvent* event);
+    void onDampingTimerTick();
 
     // -- Action matching
 
@@ -124,6 +131,12 @@ private:
     View3dNavigationStyle m_navigStyle = View3dNavigationStyle::Mayo;
     InputSequence m_inputSequence;
     std::unique_ptr<ActionMatcher> m_actionMatcher;
+    bool m_ignoreNextMiddleRelease = false;
+    QTimer m_dampingTimer;
+    QElapsedTimer m_lastRotationMoveTimer;
+    double m_dampingVelX = 0.0;
+    double m_dampingVelY = 0.0;
+    bool m_hasRotationDragMoved = false;
 };
 
 } // namespace Mayo

@@ -11,6 +11,7 @@
 #include "../qtcommon/qstring_conv.h"
 #include "../qtcommon/qtcore_utils.h"
 #include "app_context.h"
+#include "app_module.h"
 #include "app_ui_state.h"
 #include "commands_file.h"
 #include "commands_display.h"
@@ -20,7 +21,9 @@
 #include "dialog_task_manager.h"
 #include "qtgui_utils.h"
 #include "qtwidgets_utils.h"
+#include "shortcut_guard.h"
 #include "theme.h"
+#include "widget_gui_document.h"
 #include "widget_main_control.h"
 #include "widget_main_home.h"
 #include "widget_message_indicator.h"
@@ -31,6 +34,7 @@
 
 #include <QtDebug>
 #include <QtGui/QFontMetrics>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPushButton>
@@ -60,8 +64,84 @@ MainWindow::MainWindow(GuiApplication* guiApp, QWidget* parent)
     for (auto [code, page] : m_mapWidgetPage)
         page->initialize(&m_cmdContainer);
 
-    guiApp->signalGuiDocumentAdded.connectSlot(&MainWindow::onGuiDocumentAdded, this);
-    guiApp->signalGuiDocumentErased.connectSlot(&MainWindow::onGuiDocumentErased, this);
+    m_shortcutFilter = new SolidWorksShortcutFilter(
+        m_appContext,
+        this,
+        {
+            {},
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandToggleMeasure::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandToggleSelectionVisibility::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandDisplayShadedWithFaceBoundary::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandDisplayWireframe::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandNormalTo::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandShowAllHidden::Name))
+                    cmd->execute();
+            },
+            [this] {
+                if (Command* cmd = m_cmdContainer.findCommand(CommandToggleSection::Name))
+                    cmd->execute();
+            },
+            [this]() -> bool {
+                auto* pageDocs = this->widgetPageDocuments();
+                WidgetGuiDocument* widgetDoc = pageDocs ? pageDocs->currentWidgetGuiDocument() : nullptr;
+                return widgetDoc && widgetDoc->isMeasureOn();
+            },
+            [this] {
+                auto* pageDocs = this->widgetPageDocuments();
+                if (WidgetGuiDocument* widgetDoc = pageDocs ? pageDocs->currentWidgetGuiDocument() : nullptr)
+                    widgetDoc->setMeasureOn(false);
+            },
+            [this] {
+                auto* pageDocs = this->widgetPageDocuments();
+                if (WidgetGuiDocument* widgetDoc = pageDocs ? pageDocs->currentWidgetGuiDocument() : nullptr)
+                    widgetDoc->fitAll();
+            }
+        },
+        this
+    );
+    if (qApp)
+        qApp->installEventFilter(m_shortcutFilter);
+
+    this->applyShortcutSettings();
+    m_connSettingsChanged = AppModule::get()->settings()->signalChanged.connectSlot(
+        [this](const Property* prop) {
+            const auto* props = AppModule::get()->properties();
+            if (!props)
+                return;
+            if (prop == &props->shortcutPreset
+                || prop == &props->shortcutMeasure
+                || prop == &props->shortcutToggleVisibility
+                || prop == &props->shortcutShowAllHidden
+                || prop == &props->shortcutDisplayShadedWithEdges
+                || prop == &props->shortcutDisplayWireframe
+                || prop == &props->shortcutToggleSection
+                || prop == &props->shortcutNormalTo
+                || prop == &props->shortcutFitAll
+                || prop == &props->shortcutCopyScreenshot)
+            {
+                this->applyShortcutSettings();
+            }
+        }
+    );
+
+    m_connGuiDocAdded = guiApp->signalGuiDocumentAdded.connectSlot(&MainWindow::onGuiDocumentAdded, this);
+    m_connGuiDocErased = guiApp->signalGuiDocumentErased.connectSlot(&MainWindow::onGuiDocumentErased, this);
 
     new DialogTaskManager(&m_taskMgr, this);
 
@@ -70,6 +150,14 @@ MainWindow::MainWindow(GuiApplication* guiApp, QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    m_connSettingsChanged.disconnect();
+    m_connGuiDocAdded.disconnect();
+    m_connGuiDocErased.disconnect();
+
+    if (qApp && m_shortcutFilter)
+        qApp->removeEventFilter(m_shortcutFilter);
+
+    m_cmdContainer.clear();
     delete m_ui;
 }
 
@@ -115,6 +203,8 @@ void MainWindow::createCommands()
     this->addCommand<CommandRecentFiles>(m_ui->menu_File);
     this->addCommand<CommandImportInCurrentDocument>();
     this->addCommand<CommandExportSelectedApplicationItems>();
+    this->addCommand<CommandExportPartStep>();
+    this->addCommand<CommandExportPartStl>();
     this->addCommand<CommandCloseCurrentDocument>();
     this->addCommand<CommandCloseAllDocuments>();
     this->addCommand<CommandCloseAllDocumentsExceptCurrent>();
@@ -123,14 +213,34 @@ void MainWindow::createCommands()
     // "Display" commands
     this->addCommand<CommandChangeProjection>();
     this->addCommand<CommandChangeDisplayMode>(m_ui->menu_Display);
+    this->addCommand<CommandViewFront>();
+    this->addCommand<CommandViewBack>();
+    this->addCommand<CommandViewLeft>();
+    this->addCommand<CommandViewRight>();
+    this->addCommand<CommandViewTop>();
+    this->addCommand<CommandViewBottom>();
+    this->addCommand<CommandViewIsometric>();
     this->addCommand<CommandToggleOriginTrihedron>();
     this->addCommand<CommandTogglePerformanceStats>();
     this->addCommand<CommandZoomInCurrentDocument>();
     this->addCommand<CommandZoomOutCurrentDocument>();
     this->addCommand<CommandTurnViewCounterClockWise>();
     this->addCommand<CommandTurnViewClockWise>();
+    this->addCommand<CommandDisplayShadedWithFaceBoundary>();
+    this->addCommand<CommandDisplayWireframe>();
+    this->addCommand<CommandNormalTo>();
+    this->addCommand<CommandToggleMeasure>();
+    this->addCommand<CommandToggleSelectionVisibility>();
+    this->addCommand<CommandShowAllHidden>();
+    this->addCommand<CommandToggleSection>();
+    this->addCommand<CommandToggleAutoPartColoring>();
 
     // "Tools" commands
+    this->addCommand<CommandMassProperties>();
+    this->addCommand<CommandInterferenceDetection>();
+    this->addCommand<CommandOpenInSolidWorks>();
+    this->addCommand<CommandSendToBambuStudio>();
+    this->addCommand<CommandCopyCleanScreenshot>();
     this->addCommand<CommandSaveViewImage>();
     this->addCommand<CommandInspectXde>();
     this->addCommand<CommandEditOptions>();
@@ -165,6 +275,8 @@ void MainWindow::createMenus()
         menu->addSeparator();
         fnAddAction(menu, CommandImportInCurrentDocument::Name);
         fnAddAction(menu, CommandExportSelectedApplicationItems::Name);
+        fnAddAction(menu, CommandExportPartStep::Name);
+        fnAddAction(menu, CommandExportPartStl::Name);
         menu->addSeparator();
         fnAddAction(menu, CommandCloseCurrentDocument::Name);
         fnAddAction(menu, CommandCloseAllDocumentsExceptCurrent::Name);
@@ -177,6 +289,17 @@ void MainWindow::createMenus()
         auto menu = m_ui->menu_Display;
         fnAddAction(menu, CommandChangeProjection::Name);
         fnAddAction(menu, CommandChangeDisplayMode::Name);
+        QMenu* menuStdViews = menu->addMenu(tr("Standard Views"));
+        fnAddAction(menuStdViews, CommandViewFront::Name);
+        fnAddAction(menuStdViews, CommandViewBack::Name);
+        fnAddAction(menuStdViews, CommandViewLeft::Name);
+        fnAddAction(menuStdViews, CommandViewRight::Name);
+        fnAddAction(menuStdViews, CommandViewTop::Name);
+        fnAddAction(menuStdViews, CommandViewBottom::Name);
+        fnAddAction(menuStdViews, CommandViewIsometric::Name);
+        fnAddAction(menu, CommandToggleAutoPartColoring::Name);
+        fnAddAction(menu, CommandShowAllHidden::Name);
+        fnAddAction(menu, CommandToggleSection::Name);
         fnAddAction(menu, CommandToggleOriginTrihedron::Name);
         fnAddAction(menu, CommandTogglePerformanceStats::Name);
         menu->addSeparator();
@@ -188,6 +311,13 @@ void MainWindow::createMenus()
 
     {   // Tools
         auto menu = m_ui->menu_Tools;
+        fnAddAction(menu, CommandMassProperties::Name);
+        fnAddAction(menu, CommandInterferenceDetection::Name);
+        menu->addSeparator();
+        fnAddAction(menu, CommandOpenInSolidWorks::Name);
+        fnAddAction(menu, CommandSendToBambuStudio::Name);
+        menu->addSeparator();
+        fnAddAction(menu, CommandCopyCleanScreenshot::Name);
         fnAddAction(menu, CommandSaveViewImage::Name);
         fnAddAction(menu, CommandInspectXde::Name);
         menu->addSeparator();
@@ -219,6 +349,23 @@ void MainWindow::onOperationFinished(bool ok, const QString &msg)
         WidgetMessageIndicator::showInfo(msg, this);
     else
         QtWidgetsUtils::asyncMsgBoxCritical(this, tr("Error"), msg);
+}
+
+void MainWindow::applyShortcutSettings()
+{
+    const auto* props = AppModule::get()->properties();
+    if (!props)
+        return;
+
+    if (m_shortcutFilter)
+        m_shortcutFilter->setBindings(SolidWorksShortcutFilter::bindingsFromProperties(*props));
+
+    if (QAction* actScreenshot = m_cmdContainer.findCommandAction(CommandCopyCleanScreenshot::Name)) {
+        const QKeySequence seq = SolidWorksShortcutFilter::parseKeySequence(
+            to_QString(props->shortcutCopyScreenshot.value())
+        );
+        actScreenshot->setShortcut(seq);
+    }
 }
 
 void MainWindow::onGuiDocumentAdded(GuiDocument* guiDoc)

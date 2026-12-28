@@ -128,6 +128,15 @@ const Enumeration& AppModule::languages()
     return langs;
 }
 
+QString AppModule::defaultLanguageCode()
+{
+    const QLocale sysLocale = QLocale::system();
+    if (sysLocale.language() == QLocale::Chinese)
+        return QStringLiteral("zh");
+
+    return QStringLiteral("en");
+}
+
 QString AppModule::languageCode() const
 {
     const char keyLang[] = "application/language";
@@ -139,8 +148,7 @@ QString AppModule::languageCode() const
             return QString::fromStdString(strCode);
     }
 
-    std::string_view langDefault = langs.findNameByValue(0);
-    return QString::fromUtf8(langDefault.data(), static_cast<int>(langDefault.size()));
+    return AppModule::defaultLanguageCode();
 }
 
 void AppModule::addLibraryInfo(const LibraryInfo& lib)

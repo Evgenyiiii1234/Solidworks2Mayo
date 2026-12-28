@@ -223,10 +223,15 @@ WidgetHomeFiles::WidgetHomeFiles(QWidget* parent)
     m_gridDelegate->setItemPixmapSize(appModule->recentFileThumbnailSize());
     m_gridView->setItemDelegate(m_gridDelegate);
 
-    appModule->settings()->signalChanged.connectSlot([=](const Property* setting) {
+    m_connSettingsChanged = appModule->settings()->signalChanged.connectSlot([=](const Property* setting) {
         if (setting == &appModule->properties()->recentFiles)
             model->reload();
     });
+}
+
+WidgetHomeFiles::~WidgetHomeFiles()
+{
+    m_connSettingsChanged.disconnect();
 }
 
 void WidgetHomeFiles::resizeEvent(QResizeEvent* event)

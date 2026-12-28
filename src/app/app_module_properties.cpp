@@ -12,6 +12,7 @@
 #include "../base/settings.h"
 #include "../base/unit_system.h"
 #include "../graphics/graphics_mesh_object_driver.h"
+#include "../qtcommon/qstring_conv.h"
 
 #include <fmt/format.h>
 
@@ -40,6 +41,8 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
       groupId_graphics(settings->addGroup(textId("graphics"))),
       groupId_import(settings->addGroup(textId("import"))),
       groupId_export(settings->addGroup(textId("export"))),
+      groupId_shortcuts(settings->addGroup(textId("shortcuts"))),
+      groupId_externalTools(settings->addGroup(textId("externalTools"))),
       language(this, textId("language"), &AppModule::languages()),
       viewCubeCorner(this, textId("viewCubeCorner"), &cornerEnumeration()),
       m_settings(settings)
@@ -81,11 +84,19 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
     settings->addSetting(&this->meshingRelative, groupId_meshing);
 
     // Graphics
+    this->screenshotBackground.mutableEnumeration().changeTrContext(AppModuleProperties::textIdContext());
     settings->addSetting(&this->navigationStyle, groupId_graphics);
     settings->addSetting(&this->viewCubeCorner, groupId_graphics);
     settings->addSetting(&this->defaultShowOriginTrihedron, groupId_graphics);
     settings->addSetting(&this->instantZoomFactor, groupId_graphics);
     settings->addSetting(&this->turnViewAngleIncrement, groupId_graphics);
+    settings->addSetting(&this->invertWheelZoom, groupId_graphics);
+    settings->addSetting(&this->zoomToCursor, groupId_graphics);
+    settings->addSetting(&this->rotationDamping, groupId_graphics);
+    this->rotationDamping.setRange(0.0, 0.95);
+    this->rotationDamping.setSingleStep(0.05);
+    this->rotationDamping.setConstraintsEnabled(true);
+    settings->addSetting(&this->screenshotBackground, groupId_graphics);
     // -- Clip planes
     settings->addSetting(&this->clipPlanesCappingOn, sectionId_graphicsClipPlanes);
     settings->addSetting(&this->clipPlanesCappingHatchOn, sectionId_graphicsClipPlanes);
@@ -99,27 +110,49 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
     // Import
     settings->addSetting(&this->autoExpandCompoundToAssembly, groupId_import);
 
+    // Shortcuts
+    this->shortcutPreset.mutableEnumeration().changeTrContext(AppModuleProperties::textIdContext());
+    settings->addSetting(&this->shortcutPreset, groupId_shortcuts);
+    settings->addSetting(&this->shortcutMeasure, groupId_shortcuts);
+    settings->addSetting(&this->shortcutToggleVisibility, groupId_shortcuts);
+    settings->addSetting(&this->shortcutShowAllHidden, groupId_shortcuts);
+    settings->addSetting(&this->shortcutDisplayShadedWithEdges, groupId_shortcuts);
+    settings->addSetting(&this->shortcutDisplayWireframe, groupId_shortcuts);
+    settings->addSetting(&this->shortcutToggleSection, groupId_shortcuts);
+    settings->addSetting(&this->shortcutNormalTo, groupId_shortcuts);
+    settings->addSetting(&this->shortcutFitAll, groupId_shortcuts);
+    settings->addSetting(&this->shortcutCopyScreenshot, groupId_shortcuts);
+
+    // External Tools
+    settings->addSetting(&this->solidWorksExePath, groupId_externalTools);
+    settings->addSetting(&this->bambuStudioExePath, groupId_externalTools);
+
     // Register reset functions
     settings->addResetFunction(sectionId_systemUnits, [this]{
         this->unitSystemDecimals.setValue(2);
         this->unitSystemSchema.setValue(UnitSystem::SI);
     });
     settings->addResetFunction(groupId_application, [this]{
-        this->language.setValue(AppModule::languages().findValueByName("en"));
+        const std::string defaultLang = to_stdString(AppModule::defaultLanguageCode());
+        this->language.setValue(AppModule::languages().findValueByName(defaultLang));
         this->recentFiles.setValue({});
         this->lastOpenDir.setValue({});
         this->lastSelectedFormatFilter.setValue({});
-        this->actionOnDocumentFileChange.setValue(ActionOnDocumentFileChange::None);
+        this->actionOnDocumentFileChange.setValue(ActionOnDocumentFileChange::ReloadSilently);
         this->linkWithDocumentSelector.setValue(true);
         this->appUiState.setValue({});
         this->forceOpenGlFallbackWidget.setValue(false);
     });
     settings->addResetFunction(groupId_graphics, [this]{
-        this->navigationStyle.setValue(View3dNavigationStyle::Mayo);
+        this->navigationStyle.setValue(View3dNavigationStyle::SolidWorks);
         this->viewCubeCorner.setValue(Aspect_TOTP_LEFT_LOWER);
         this->defaultShowOriginTrihedron.setValue(true);
         this->instantZoomFactor.setValue(5.);
         this->turnViewAngleIncrement.setQuantity(5 * Quantity_Degree);
+        this->invertWheelZoom.setValue(false);
+        this->zoomToCursor.setValue(false);
+        this->rotationDamping.setValue(0.0);
+        this->screenshotBackground.setValue(ScreenshotBackground::White);
     });
     settings->addResetFunction(groupId_meshing, [this]{
         this->meshingQuality.setValue(BRepMeshQuality::Normal);
@@ -141,6 +174,13 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
     });
     settings->addResetFunction(groupId_import, [this]{
         this->autoExpandCompoundToAssembly.setValue(true);
+    });
+    settings->addResetFunction(groupId_shortcuts, [this]{
+        this->applyShortcutPreset(ShortcutPreset::Solidworks2Mayo);
+    });
+    settings->addResetFunction(groupId_externalTools, [this]{
+        this->solidWorksExePath.setValue({});
+        this->bambuStudioExePath.setValue({});
     });
 }
 
@@ -235,6 +275,8 @@ void AppModuleProperties::retranslate()
     );
 
     // Graphics
+    [[maybe_unused]] const auto idBgWhite = textId("White");
+    [[maybe_unused]] const auto idBgTransparent = textId("Transparent");
     this->navigationStyle.setDescription(
         textIdTr("3D view manipulation shortcuts configuration to mimic other common CAD applications")
     );
@@ -242,6 +284,18 @@ void AppModuleProperties::retranslate()
         textIdTr("Angle increment used to turn(rotate) the 3D view around the normal of the view plane(Z axis frame reference)")
     );
     this->viewCubeCorner.setDescription(textIdTr("Corner where 3D view cube is located"));
+    this->invertWheelZoom.setDescription(
+        textIdTr("Invert mouse wheel zoom direction in the 3D viewport")
+    );
+    this->zoomToCursor.setDescription(
+        textIdTr("Zoom towards the 3D point under the mouse cursor instead of the viewport center")
+    );
+    this->rotationDamping.setDescription(
+        textIdTr("Rotation inertia damping factor in [0.0, 0.95] (0 = immediate stop, higher = smoother decay)")
+    );
+    this->screenshotBackground.setDescription(
+        textIdTr("Background used when copying a clean UI-free 3D viewport screenshot to the clipboard")
+    );
 
     // -- Graphics/ClipPlanes
     this->defaultShowOriginTrihedron.setDescription(
@@ -259,6 +313,49 @@ void AppModuleProperties::retranslate()
     this->autoExpandCompoundToAssembly.setDescription(
         textIdTr("Automatically expand compound shapes to assemblies. For some input models this "
                  "allows 3D exploding")
+    );
+
+    // Shortcuts
+    [[maybe_unused]] const auto idPresetSw2Mayo = textId("Solidworks2Mayo");
+    [[maybe_unused]] const auto idPresetStdSw = textId("StandardSolidWorks");
+    [[maybe_unused]] const auto idPresetCustom = textId("Custom");
+    this->shortcutPreset.setDescription(
+        textIdTr("Keyboard shortcut preset. Choosing a preset fills the bindings below; editing any key switches to Custom")
+    );
+    this->shortcutMeasure.setDescription(
+        textIdTr("Shortcut to toggle the Measure panel (Qt key sequence format, e.g. Ctrl+F, M)")
+    );
+    this->shortcutToggleVisibility.setDescription(
+        textIdTr("Shortcut to hide/show selected parts (e.g. H)")
+    );
+    this->shortcutShowAllHidden.setDescription(
+        textIdTr("Shortcut to show all hidden parts and exit isolate mode (e.g. Shift+H)")
+    );
+    this->shortcutDisplayShadedWithEdges.setDescription(
+        textIdTr("Shortcut to switch display mode to Shaded with Edges (e.g. X)")
+    );
+    this->shortcutDisplayWireframe.setDescription(
+        textIdTr("Shortcut to switch display mode to Wireframe (e.g. Z)")
+    );
+    this->shortcutToggleSection.setDescription(
+        textIdTr("Shortcut to toggle section view or section by selected planar face (e.g. S)")
+    );
+    this->shortcutNormalTo.setDescription(
+        textIdTr("Shortcut for Normal To selected face or nearest orthogonal view (e.g. Space, Ctrl+8)")
+    );
+    this->shortcutFitAll.setDescription(
+        textIdTr("Optional keyboard shortcut for Fit All (e.g. F; leave empty to use middle-mouse double-click only)")
+    );
+    this->shortcutCopyScreenshot.setDescription(
+        textIdTr("Shortcut to copy a clean UI-free 3D viewport screenshot to clipboard (e.g. Ctrl+Shift+C)")
+    );
+
+    // External Tools
+    this->solidWorksExePath.setDescription(
+        textIdTr("Path to SolidWorks executable (SLDWORKS.exe). Leave empty for automatic detection")
+    );
+    this->bambuStudioExePath.setDescription(
+        textIdTr("Path to Bambu Studio executable (bambu-studio.exe). Leave empty for automatic detection")
     );
 }
 
@@ -285,8 +382,59 @@ void AppModuleProperties::onPropertyChanged(Property* prop)
         this->meshingAngularDeflection.setEnabled(isUserDefined);
         this->meshingRelative.setEnabled(isUserDefined);
     }
+    else if (!m_updatingShortcuts && prop == &this->shortcutPreset) {
+        const ShortcutPreset preset = this->shortcutPreset.value();
+        if (preset == ShortcutPreset::Solidworks2Mayo || preset == ShortcutPreset::StandardSolidWorks)
+            this->applyShortcutPreset(preset);
+    }
+    else if (!m_updatingShortcuts && (
+        prop == &this->shortcutMeasure
+        || prop == &this->shortcutToggleVisibility
+        || prop == &this->shortcutShowAllHidden
+        || prop == &this->shortcutDisplayShadedWithEdges
+        || prop == &this->shortcutDisplayWireframe
+        || prop == &this->shortcutToggleSection
+        || prop == &this->shortcutNormalTo
+        || prop == &this->shortcutFitAll
+        || prop == &this->shortcutCopyScreenshot))
+    {
+        if (this->shortcutPreset.value() != ShortcutPreset::Custom) {
+            m_updatingShortcuts = true;
+            this->shortcutPreset.setValue(ShortcutPreset::Custom);
+            m_updatingShortcuts = false;
+        }
+    }
 
     PropertyGroup::onPropertyChanged(prop);
+}
+
+void AppModuleProperties::applyShortcutPreset(ShortcutPreset preset)
+{
+    m_updatingShortcuts = true;
+    this->shortcutPreset.setValue(preset);
+    if (preset == ShortcutPreset::StandardSolidWorks) {
+        this->shortcutMeasure.setValue("M");
+        this->shortcutToggleVisibility.setValue("H");
+        this->shortcutShowAllHidden.setValue("Shift+H");
+        this->shortcutDisplayShadedWithEdges.setValue("X");
+        this->shortcutDisplayWireframe.setValue("Z");
+        this->shortcutToggleSection.setValue("S");
+        this->shortcutNormalTo.setValue("Ctrl+8");
+        this->shortcutFitAll.setValue("F");
+        this->shortcutCopyScreenshot.setValue("Ctrl+Shift+C");
+    }
+    else {
+        this->shortcutMeasure.setValue("Ctrl+F");
+        this->shortcutToggleVisibility.setValue("H");
+        this->shortcutShowAllHidden.setValue("Shift+H");
+        this->shortcutDisplayShadedWithEdges.setValue("X");
+        this->shortcutDisplayWireframe.setValue("Z");
+        this->shortcutToggleSection.setValue("S");
+        this->shortcutNormalTo.setValue("Space");
+        this->shortcutFitAll.setValue("");
+        this->shortcutCopyScreenshot.setValue("Ctrl+Shift+C");
+    }
+    m_updatingShortcuts = false;
 }
 
 Aspect_TypeOfTriedronPosition AppModuleProperties::graphicsViewCubeCornerValue() const

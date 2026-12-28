@@ -18,8 +18,14 @@ DialogAbout::DialogAbout(QWidget* parent)
       m_ui(new Ui_DialogAbout)
 {
     m_ui->setupUi(this);
+    const QString displayName = QGuiApplication::applicationDisplayName().isEmpty()
+        ? QApplication::applicationName()
+        : QGuiApplication::applicationDisplayName();
     m_ui->label_AppByOrg->setText(
-        tr("%1 By %2").arg(QApplication::applicationName(), QApplication::organizationName())
+        QStringLiteral("%1 (%2)").arg(
+            displayName,
+            tr("%1 By %2").arg(QApplication::applicationName(), QApplication::organizationName())
+        )
     );
 
     const QString strVersionFull =

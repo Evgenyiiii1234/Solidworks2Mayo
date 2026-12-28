@@ -6,12 +6,14 @@
 #pragma once
 
 #include "../base/occ_handle.h"
+#include "../base/signal.h"
 #include "../graphics/graphics_view_ptr.h"
 
 #include <QtWidgets/QWidget>
 #include <Bnd_Box.hxx>
 #include <Graphic3d_ClipPlane.hxx>
 #include <Graphic3d_TextureMap.hxx>
+#include <gp_Pln.hxx>
 #include <vector>
 class QAbstractButton;
 class QAbstractSlider;
@@ -29,6 +31,14 @@ public:
 
     void setRanges(const Bnd_Box& box);
     void setClippingOn(bool on);
+
+    void applyCustomPlane(const gp_Pln& worldPln, bool enable = true);
+    void flipActivePlanes();
+    bool hasAnyPlaneChecked() const;
+    bool isAnyPlaneActive() const;
+
+signals:
+    void sectionFromFaceRequested();
 
 private:
     struct UiClipPlane {
@@ -65,6 +75,7 @@ private:
     std::vector<ClipPlaneData> m_vecClipPlaneData;
     Bnd_Box m_bndBox;
     OccHandle<Graphic3d_TextureMap> m_textureCapping;
+    SignalConnectionHandle m_connSettingsChanged;
 };
 
 } // namespace Mayo

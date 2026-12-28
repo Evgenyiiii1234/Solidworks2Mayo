@@ -20,6 +20,7 @@
 #include <Graphic3d_ClipPlane.hxx>
 #include <Image_AlienPixMap.hxx>
 #include <V3d_View.hxx>
+#include <algorithm>
 #include <cmath>
 
 namespace Mayo {
@@ -61,7 +62,7 @@ WidgetClipPlanes::WidgetClipPlanes(GraphicsViewPtr view, QWidget* parent)
             data.graphics->SetCappingTexture(m_textureCapping);
     }
 
-    appModule->settings()->signalChanged.connectSlot([=](const Property* property) {
+    m_connSettingsChanged = appModule->settings()->signalChanged.connectSlot([=](const Property* property) {
         if (property == &appModule->properties()->clipPlanesCappingOn) {
             for (ClipPlaneData& data : m_vecClipPlaneData)
                 data.graphics->SetCapping(appModule->properties()->clipPlanesCappingOn);
@@ -81,10 +82,14 @@ WidgetClipPlanes::WidgetClipPlanes(GraphicsViewPtr view, QWidget* parent)
     });
 
     m_ui->widget_CustomDir->setVisible(false);
+
+    QObject::connect(m_ui->btn_FromFace, &QAbstractButton::clicked, this, &WidgetClipPlanes::sectionFromFaceRequested);
+    QObject::connect(m_ui->btn_FlipActive, &QAbstractButton::clicked, this, &WidgetClipPlanes::flipActivePlanes);
 }
 
 WidgetClipPlanes::~WidgetClipPlanes()
 {
+    m_connSettingsChanged.disconnect();
     delete m_ui;
 }
 
@@ -110,6 +115,132 @@ void WidgetClipPlanes::setClippingOn(bool on)
         data.graphics->SetOn(on ? data.ui.check_On->isChecked() : false);
 
     m_view.redraw();
+}
+
+void WidgetClipPlanes::applyCustomPlane(const gp_Pln& worldPln, bool enable)
+{
+    if (m_vecClipPlaneData.empty())
+        return;
+
+    ClipPlaneData& data = m_vecClipPlaneData.back();
+    const gp_Dir n = worldPln.Axis().Direction();
+
+    QDoubleSpinBox* spinX = data.ui.customXDirSpin();
+    QDoubleSpinBox* spinY = data.ui.customYDirSpin();
+    QDoubleSpinBox* spinZ = data.ui.customZDirSpin();
+    if (spinX && spinY && spinZ) {
+        [[maybe_unused]] QSignalBlocker bx(spinX);
+        [[maybe_unused]] QSignalBlocker by(spinY);
+        [[maybe_unused]] QSignalBlocker bz(spinZ);
+        spinX->setValue(n.X());
+        spinY->setValue(n.Y());
+        spinZ->setValue(n.Z());
+    }
+
+    // Apply exact normal first
+    GraphicsUtils::Gfx3dClipPlane_setNormal(data.graphics, n);
+
+    const gp_Dir nPos = MathUtils::isReversedStandardDir(n) ? n.Reversed() : n;
+    const double pos = gp_Vec(worldPln.Location().XYZ()).Dot(gp_Vec(nPos));
+
+    Range range = m_bndBox.IsVoid() ? Range{ pos - 10.0, pos + 10.0 } : MathUtils::planeRange(BndBoxCoords::get(m_bndBox), n);
+    if (range.first > range.second)
+        range = { pos - 10.0, pos + 10.0 };
+
+    range.first = std::min(range.first, pos);
+    range.second = std::max(range.second, pos);
+    this->setPlaneRange(&data, range);
+
+    QDoubleSpinBox* posSpin = data.ui.posSpin();
+    QAbstractSlider* posSlider = data.ui.posSlider();
+    if (pos < posSpin->minimum() || pos > posSpin->maximum()) {
+        const double pad = std::max(1.0, (range.second - range.first) * 0.01);
+        posSpin->setRange(std::min(posSpin->minimum(), pos - pad), std::max(posSpin->maximum(), pos + pad));
+        posSpin->setSingleStep(std::abs(posSpin->maximum() - posSpin->minimum()) / 100.);
+    }
+    {
+        [[maybe_unused]] QSignalBlocker bs(posSpin);
+        [[maybe_unused]] QSignalBlocker bsl(posSlider);
+        posSpin->setValue(pos);
+        posSlider->setValue(qRound(data.ui.spinValueToSliderValue(pos)));
+    }
+
+    GraphicsUtils::Gfx3dClipPlane_setPosition(data.graphics, pos);
+    data.ui.check_On->setEnabled(!m_bndBox.IsVoid() || enable);
+    data.ui.check_On->setChecked(enable);
+    this->setPlaneOn(data.graphics, enable);
+    m_view.redraw();
+}
+
+void WidgetClipPlanes::flipActivePlanes()
+{
+    if (m_vecClipPlaneData.empty())
+        return;
+
+    const bool anyChecked = this->hasAnyPlaneChecked();
+    for (size_t i = 0; i < m_vecClipPlaneData.size(); ++i) {
+        ClipPlaneData& data = m_vecClipPlaneData[i];
+        const bool isTarget = anyChecked ? data.ui.check_On->isChecked() : (i + 1 == m_vecClipPlaneData.size());
+        if (!isTarget)
+            continue;
+
+        const gp_Pln currentPln = data.graphics->ToPlane();
+        const gp_Pnt loc = currentPln.Location();
+        const gp_Dir invNormal = currentPln.Axis().Direction().Reversed();
+
+        data.graphics->SetEquation(gp_Pln(loc, invNormal));
+
+        const gp_Dir nPos = MathUtils::isReversedStandardDir(invNormal) ? invNormal.Reversed() : invNormal;
+        const double newPos = gp_Vec(loc.XYZ()).Dot(gp_Vec(nPos));
+
+        if (!m_bndBox.IsVoid()) {
+            Range range = MathUtils::planeRange(BndBoxCoords::get(m_bndBox), invNormal);
+            range.first = std::min(range.first, newPos);
+            range.second = std::max(range.second, newPos);
+            this->setPlaneRange(&data, range);
+        }
+
+        QDoubleSpinBox* posSpin = data.ui.posSpin();
+        QAbstractSlider* posSlider = data.ui.posSlider();
+        {
+            [[maybe_unused]] QSignalBlocker bs(posSpin);
+            [[maybe_unused]] QSignalBlocker bsl(posSlider);
+            posSpin->setValue(newPos);
+            posSlider->setValue(qRound(data.ui.spinValueToSliderValue(newPos)));
+        }
+
+        QDoubleSpinBox* spinX = data.ui.customXDirSpin();
+        QDoubleSpinBox* spinY = data.ui.customYDirSpin();
+        QDoubleSpinBox* spinZ = data.ui.customZDirSpin();
+        if (spinX && spinY && spinZ) {
+            [[maybe_unused]] QSignalBlocker bx(spinX);
+            [[maybe_unused]] QSignalBlocker by(spinY);
+            [[maybe_unused]] QSignalBlocker bz(spinZ);
+            spinX->setValue(invNormal.X());
+            spinY->setValue(invNormal.Y());
+            spinZ->setValue(invNormal.Z());
+        }
+    }
+
+    m_view.redraw();
+}
+
+bool WidgetClipPlanes::hasAnyPlaneChecked() const
+{
+    return std::any_of(
+        m_vecClipPlaneData.cbegin(),
+        m_vecClipPlaneData.cend(),
+        [](const ClipPlaneData& data) { return data.ui.check_On->isChecked(); }
+    );
+}
+
+bool WidgetClipPlanes::isAnyPlaneActive() const
+{
+    return std::any_of(
+        m_vecClipPlaneData.cbegin(),
+        m_vecClipPlaneData.cend(),
+        [](const ClipPlaneData& data) { return data.graphics && data.graphics->IsOn(); }
+    );
 }
 
 void WidgetClipPlanes::connectUi(ClipPlaneData* data)

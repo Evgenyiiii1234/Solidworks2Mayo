@@ -12,12 +12,19 @@
 
 #include <Graphic3d_Camera.hxx>
 #include <V3d_View.hxx>
+#include <gp_Pnt.hxx>
 #include <memory>
+#include <optional>
 
 namespace Mayo {
 
 class V3dViewController {
 public:
+    struct Position {
+        int x = 0;
+        int y = 0;
+    };
+
     enum class DynamicAction {
         None,
         Panning,
@@ -41,6 +48,8 @@ public:
 
     void zoomIn();
     void zoomOut();
+    void zoomInAt(const Position& physPos);
+    void zoomOutAt(const Position& physPos);
 
     // Rotates the view point around an axis of frame of reference for which the origin is the
     // eye of the projection
@@ -49,17 +58,31 @@ public:
     double instantZoomFactor() const { return m_instantZoomFactor; }
     void setInstantZoomFactor(double factor) { m_instantZoomFactor = factor; }
 
+    void setRotationPivot(const gp_Pnt& pivot);
+    void clearRotationPivot();
+    const std::optional<gp_Pnt>& rotationPivot() const { return m_rotationPivot; }
+    void applyRotationDelta(double dx, double dy);
+
+    bool invertWheelZoom() const { return m_invertWheelZoom; }
+    void setInvertWheelZoom(bool on) { m_invertWheelZoom = on; }
+
+    bool zoomToCursor() const { return m_zoomToCursor; }
+    void setZoomToCursor(bool on) { m_zoomToCursor = on; }
+
+    double rotationDamping() const { return m_rotationDamping; }
+    virtual void setRotationDamping(double damping);
+
     // Signals
     Signal<DynamicAction> signalDynamicActionStarted;
     Signal<DynamicAction> signalDynamicActionEnded;
     Signal<> signalViewScaled;
+    Signal<> signalFitAllRequested;
     Signal<int, int> signalMouseMoved; // x,y: mouse position in view
     Signal<Aspect_VKeyMouse> signalMouseButtonClicked;
+    Signal<Aspect_VKeyMouse, int, int> signalMouseButtonClickedAt; // btn, x, y in view
     Signal<bool> signalMultiSelectionToggled;
 
 protected:
-    struct Position { int x; int y; };
-
     virtual void startDynamicAction(DynamicAction dynAction);
     virtual void stopDynamicAction();
 
@@ -90,12 +113,19 @@ protected:
     virtual void redrawView();
 
 private:
+    void orbitAroundPoint(const gp_Pnt& pivot, double dx, double dy);
+
     OccHandle<V3d_View> m_view;
     DynamicAction m_dynamicAction = DynamicAction::None;
     std::unique_ptr<IRubberBand> m_rubberBand;
     double m_instantZoomFactor = 5.;
     OccHandle<Graphic3d_Camera> m_cameraBackup;
     Position m_posRubberBandStart = {};
+    Position m_prevRotationPos = {};
+    std::optional<gp_Pnt> m_rotationPivot;
+    bool m_invertWheelZoom = false;
+    bool m_zoomToCursor = false;
+    double m_rotationDamping = 0.0;
 };
 
 } // namespace Mayo

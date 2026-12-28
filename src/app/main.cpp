@@ -405,7 +405,8 @@ static int runApp(QCoreApplication* qtApp)
 
     // Create MainWindow
     MainWindow mainWindow(guiApp.get());
-    mainWindow.setWindowTitle(QCoreApplication::applicationName());
+    const QString appDisplayName = QGuiApplication::applicationDisplayName();
+    mainWindow.setWindowTitle(appDisplayName.isEmpty() ? QCoreApplication::applicationName() : appDisplayName);
     appModule->signalMessage.connectSlot(&MainWindow::showMessage, &mainWindow);
 
     appModule->settings()->loadProperty(&appModule->properties()->appUiState);
@@ -455,6 +456,7 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationName("Mayo");
     QCoreApplication::setApplicationVersion(QString::fromUtf8(Mayo::strVersion));
     QApplication app(argc, argv);
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Solidworks2Mayo"));
 
     // Run Mayo application GUI
     return Mayo::runApp(&app);

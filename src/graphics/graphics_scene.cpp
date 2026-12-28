@@ -13,6 +13,7 @@
 #include <V3d_AmbientLight.hxx>
 #include <V3d_DirectionalLight.hxx>
 
+#include <algorithm>
 #include <unordered_set>
 
 namespace Mayo {
@@ -260,6 +261,18 @@ bool GraphicsScene::isObjectVisible(const GraphicsObjectPtr& object) const
 void GraphicsScene::setObjectVisible(const GraphicsObjectPtr& object, bool on)
 {
     GraphicsUtils::AisContext_setObjectVisible(d->m_aisContext, object, on);
+}
+
+void GraphicsScene::setObjectTransparency(const GraphicsObjectPtr& object, double value)
+{
+    if (!object.IsNull())
+        d->m_aisContext->SetTransparency(object, std::clamp(value, 0.0, 1.0), false);
+}
+
+void GraphicsScene::unsetObjectTransparency(const GraphicsObjectPtr& object)
+{
+    if (!object.IsNull())
+        d->m_aisContext->UnsetTransparency(object, false);
 }
 
 gp_Trsf GraphicsScene::objectTransformation(const GraphicsObjectPtr& object) const

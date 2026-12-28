@@ -13,6 +13,9 @@ class TestGraphics : public QObject {
     Q_OBJECT
 private slots:
     void Regression_bugGitHub255_test();
+    void NormalToUtils_test();
+    void NormalToUtils_nearestOrientation_test();
+    void NormalToUtils_nearestOrientation_test_data();
 };
 
 } // namespace Mayo

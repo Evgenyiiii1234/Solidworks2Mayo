@@ -240,6 +240,7 @@ QString iconFileName(Theme::Icon icn)
     case Theme::Icon::ZoomOut: return "zoom-out.svg";
     case Theme::Icon::ClipPlane: return "clip-plane.svg";
     case Theme::Icon::Measure: return "measure.svg";
+    case Theme::Icon::AutoColor: return "auto-color.svg";
     case Theme::Icon::View3dIso: return "view-iso.svg";
     case Theme::Icon::View3dLeft: return "view-left.svg";
     case Theme::Icon::View3dRight: return "view-right.svg";
@@ -400,7 +401,10 @@ public:
                 ;
             QPixmap pix(icnBasePath + icnFileName);
             if (!fnIsNeutralIcon(icn)) {
-                const bool invertColors = icn != Icon::XdeAssembly && icn != Icon::XdeSimpleShape;
+                const bool invertColors =
+                    icn != Icon::XdeAssembly
+                    && icn != Icon::XdeSimpleShape
+                    && icn != Icon::AutoColor;
                 if (invertColors)
                     pix = invertedPixmap(pix);
             }

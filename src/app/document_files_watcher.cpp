@@ -21,9 +21,16 @@ DocumentFilesWatcher::DocumentFilesWatcher(const ApplicationPtr& app, QObject* p
     : QObject(parent),
       m_app(app)
 {
-    app->signalDocumentAdded.connectSlot(&DocumentFilesWatcher::onDocumentAdded, this);
-    app->signalDocumentAboutToClose.connectSlot(&DocumentFilesWatcher::onDocumentAboutToClose, this);
-    app->signalDocumentFilePathChanged.connectSlot(&DocumentFilesWatcher::onDocumentFilePathChanged, this);
+    m_connDocAdded = app->signalDocumentAdded.connectSlot(&DocumentFilesWatcher::onDocumentAdded, this);
+    m_connDocAboutToClose = app->signalDocumentAboutToClose.connectSlot(&DocumentFilesWatcher::onDocumentAboutToClose, this);
+    m_connDocFilePathChanged = app->signalDocumentFilePathChanged.connectSlot(&DocumentFilesWatcher::onDocumentFilePathChanged, this);
+}
+
+DocumentFilesWatcher::~DocumentFilesWatcher()
+{
+    m_connDocAdded.disconnect();
+    m_connDocAboutToClose.disconnect();
+    m_connDocFilePathChanged.disconnect();
 }
 
 void DocumentFilesWatcher::enable(bool on)
@@ -57,6 +64,9 @@ void DocumentFilesWatcher::acknowledgeDocumentFileChange(const DocumentPtr& doc)
     auto it = std::find(m_vecNonAckDocumentChanged.begin(), m_vecNonAckDocumentChanged.end(), doc);
     if (it != m_vecNonAckDocumentChanged.end())
         m_vecNonAckDocumentChanged.erase(it);
+
+    if (m_isEnabled && !doc.IsNull() && filepathExists(doc->filePath()))
+        this->ensurePathWatched(doc->filePath());
 }
 
 QuantityTime DocumentFilesWatcher::signalSendDelay() const
@@ -88,11 +98,24 @@ void DocumentFilesWatcher::destroyFileSystemWatcher()
     m_fileSystemWatcher = nullptr;
 }
 
+void DocumentFilesWatcher::ensurePathWatched(const FilePath& fp)
+{
+    if (!m_isEnabled || !filepathExists(fp))
+        return;
+
+    const QString strPath = filepathTo<QString>(fp);
+    QFileSystemWatcher* watcher = this->fileSystemWatcher();
+    if (!watcher->files().contains(strPath))
+        watcher->addPath(strPath);
+}
+
 void DocumentFilesWatcher::onFileChanged(const QString& strFilePath)
 {
     if (m_isEnabled) {
         const FilePath docFilePath = filepathFrom(strFilePath);
         DocumentPtr doc = m_app->findDocumentByLocation(docFilePath);
+        if (doc.IsNull())
+            return;
 
         if (!this->isDocumentChangeAcknowledged(doc)) {
             //qDebug() << "onFileChanged()" << strFilePath << " -- file change !ack: signal rejected";
@@ -109,6 +132,10 @@ void DocumentFilesWatcher::onFileChanged(const QString& strFilePath)
         const int sendSignalDelay_ms = UnitSystem::milliseconds(m_signalSendDelay).value;
         QTimer::singleShot(sendSignalDelay_ms, this, [=]{
             if (m_setDocBeingChanged.find(doc) != m_setDocBeingChanged.cend()) {
+                // Re-arm watch in case Windows atomic save (delete + rename) dropped it
+                if (m_isEnabled && !doc.IsNull() && filepathExists(doc->filePath()))
+                    this->ensurePathWatched(doc->filePath());
+
                 //qDebug() << "onFileChanged()" << strFilePath << " -- timer callback: signal";
                 m_vecNonAckDocumentChanged.push_back(doc);
                 this->signalDocumentFileChanged.send(doc);
@@ -126,14 +153,13 @@ bool DocumentFilesWatcher::isDocumentChangeAcknowledged(const DocumentPtr& doc) 
 
 void DocumentFilesWatcher::onDocumentFilePathChanged(const DocumentPtr&, const FilePath& fp)
 {
-    if (m_isEnabled && filepathExists(fp))
-        this->fileSystemWatcher()->addPath(filepathTo<QString>(fp));
+    this->ensurePathWatched(fp);
 }
 
 void DocumentFilesWatcher::onDocumentAdded(const DocumentPtr& doc)
 {
-    if (m_isEnabled && filepathExists(doc->filePath()))
-        this->fileSystemWatcher()->addPath(filepathTo<QString>(doc->filePath()));
+    if (!doc.IsNull())
+        this->ensurePathWatched(doc->filePath());
 }
 
 void DocumentFilesWatcher::onDocumentAboutToClose(const DocumentPtr& doc)

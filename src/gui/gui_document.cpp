@@ -12,6 +12,7 @@
 #include "../base/cpp_utils.h"
 #include "../base/document.h"
 #include "../base/math_utils.h"
+#include "../base/string_conv.h"
 #include "../base/tkernel_utils.h"
 #include "../graphics/graphics_utils.h"
 #include "../gui/gui_application.h"
@@ -19,13 +20,22 @@
 #if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
 #  include <AIS_ViewCube.hxx>
 #endif
+#include <AIS_ColoredDrawer.hxx>
+#include <AIS_ColoredShape.hxx>
 #include <AIS_ConnectedInteractive.hxx>
 #include <AIS_Trihedron.hxx>
 #include <Geom_Axis2Placement.hxx>
 #include <Graphic3d_GraphicDriver.hxx>
+#include <MeshVS_Drawer.hxx>
+#include <MeshVS_DrawerAttribute.hxx>
+#include <MeshVS_Mesh.hxx>
+#include <Prs3d_ShadingAspect.hxx>
 #include <V3d_TypeOfOrientation.hxx>
+#include <XCAFPrs_AISObject.hxx>
 
+#include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 namespace Mayo {
 
@@ -88,6 +98,29 @@ static gp_Dir findClosestUpDirection(const OccHandle<Graphic3d_Camera>& camera, 
     }
 
     return upBest;
+}
+
+static Quantity_Color hsvToOccColor(double h, double s, double v)
+{
+    h = h - std::floor(h);
+    const double h6 = h * 6.0;
+    const int sector = static_cast<int>(std::floor(h6)) % 6;
+    const double f = h6 - std::floor(h6);
+    const double p = v * (1.0 - s);
+    const double q = v * (1.0 - f * s);
+    const double t = v * (1.0 - (1.0 - f) * s);
+    double r = v;
+    double g = t;
+    double b = p;
+    switch (sector) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    case 5: r = v; g = p; b = q; break;
+    }
+    return Quantity_Color(r, g, b, Quantity_TOC_sRGB);
 }
 
 } // namespace Internal
@@ -400,6 +433,568 @@ void GuiDocument::setNodeVisible(TreeNodeId nodeId, bool on)
         this->signalNodesVisibilityChanged.send(mapNodeIdVisibleState);
 }
 
+void GuiDocument::isolateNodes(gsl::span<const TreeNodeId> nodeIds)
+{
+    if (nodeIds.empty() || !m_document)
+        return;
+
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    bool hasValidNode = false;
+    for (TreeNodeId id : nodeIds) {
+        if (m_mapTreeNodeCheckState.find(id) != m_mapTreeNodeCheckState.cend()) {
+            hasValidNode = true;
+            break;
+        }
+    }
+    if (!hasValidNode)
+        return;
+
+    if (!m_isIsolateActive) {
+        m_isolateSavedVisibility.clear();
+        traverseTree(docModelTree, [&](TreeNodeId id) {
+            if (docModelTree.nodeIsLeaf(id))
+                m_isolateSavedVisibility.emplace(id, this->nodeVisibleState(id));
+        });
+        m_isIsolateActive = true;
+    }
+
+    for (TreeNodeId rootId : docModelTree.roots())
+        this->setNodeVisible(rootId, false);
+
+    for (TreeNodeId id : nodeIds) {
+        if (m_mapTreeNodeCheckState.find(id) != m_mapTreeNodeCheckState.cend())
+            this->setNodeVisible(id, true);
+    }
+
+    m_gfxScene.redraw();
+}
+
+void GuiDocument::exitIsolate()
+{
+    if (!m_isIsolateActive)
+        return;
+
+    for (const auto& [nodeId, state] : m_isolateSavedVisibility) {
+        if (m_mapTreeNodeCheckState.find(nodeId) != m_mapTreeNodeCheckState.cend())
+            this->setNodeVisible(nodeId, state == CheckState::On);
+    }
+
+    m_isolateSavedVisibility.clear();
+    m_isIsolateActive = false;
+    m_gfxScene.redraw();
+}
+
+void GuiDocument::showAllNodes()
+{
+    if (m_document) {
+        for (TreeNodeId rootId : m_document->modelTree().roots())
+            this->setNodeVisible(rootId, true);
+    }
+
+    m_isolateSavedVisibility.clear();
+    m_isIsolateActive = false;
+    m_gfxScene.redraw();
+}
+
+GraphicsObjectPtr GuiDocument::materializeUniqueGraphicsObject(TreeNodeId nodeId)
+{
+    if (!m_document)
+        return {};
+
+    const TreeNodeId mappedNodeId = this->resolveMappedGraphicsNodeId(nodeId);
+    if (mappedNodeId == 0)
+        return {};
+
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    GraphicsEntity* entity = this->findGraphicsEntity(docModelTree.nodeRoot(mappedNodeId));
+    if (!entity)
+        return {};
+
+    auto itMap = entity->mapTreeNodeGfxObject.find(mappedNodeId);
+    if (itMap == entity->mapTreeNodeGfxObject.end())
+        return {};
+
+    const GraphicsObjectPtr oldObj = itMap->second;
+    auto aisConn = OccHandle<AIS_ConnectedInteractive>::DownCast(oldObj);
+    if (!aisConn)
+        return oldObj;
+
+    const TDF_Label nodeLabel = docModelTree.nodeData(mappedNodeId);
+    TopLoc_Location loc;
+    if (XCaf::isShapeReference(nodeLabel)) {
+        const TreeNodeId grandParentNodeId = docModelTree.nodeParent(mappedNodeId);
+        loc = XCaf::shapeAbsoluteLocation(docModelTree, grandParentNodeId);
+    }
+    else if (!docModelTree.nodeIsRoot(mappedNodeId)) {
+        loc = XCaf::shapeAbsoluteLocation(docModelTree, mappedNodeId);
+    }
+
+    GraphicsObjectPtr newObj = m_guiApp->createGraphicsObject(nodeLabel);
+    if (!newObj)
+        return oldObj;
+
+    newObj->SetLocalTransformation(loc);
+    newObj->SetDisplayMode(oldObj->DisplayMode());
+    newObj->Attributes()->SetFaceBoundaryDraw(oldObj->Attributes()->FaceBoundaryDraw());
+    newObj->SetOwner(oldObj->GetOwner());
+
+    const bool wasVisible = m_gfxScene.isObjectVisible(oldObj);
+    const bool wasSelected = oldObj->GlobalSelOwner() && oldObj->GlobalSelOwner()->IsSelected();
+
+    m_gfxScene.eraseObject(oldObj);
+    m_gfxScene.addObject(newObj);
+    if (auto driver = GraphicsObjectDriver::get(newObj))
+        driver->applyDisplayMode(newObj, this->activeDisplayMode(driver));
+
+    for (GraphicsEntity::Object& objEntry : entity->vecObject) {
+        if (objEntry.ptr == oldObj) {
+            objEntry.ptr = newObj;
+            objEntry.trsfOriginal = m_gfxScene.objectTransformation(newObj);
+            objEntry.bndBox = GraphicsUtils::AisObject_boundingBox(newObj);
+            if (!MathUtils::fuzzyIsNull(m_explodingFactor))
+                this->applyExplodingFactor(*entity, objEntry, m_explodingFactor);
+            break;
+        }
+    }
+
+    itMap->second = newObj;
+    entity->mapGfxObjectTreeNode.erase(oldObj);
+    entity->mapGfxObjectTreeNode.emplace(newObj, mappedNodeId);
+
+    if (!wasVisible)
+        m_gfxScene.setObjectVisible(newObj, false);
+
+    if (wasSelected && newObj->GlobalSelOwner())
+        m_gfxScene.setOwnerSelected(newObj->GlobalSelOwner(), true);
+
+    return newObj;
+}
+
+void GuiDocument::setNodeTransparency(TreeNodeId nodeId, double transparency)
+{
+    if (!m_document)
+        return;
+
+    const double value = std::clamp(transparency, 0.0, 1.0);
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    std::vector<TreeNodeId> targetNodes;
+    std::unordered_set<TreeNodeId> seen;
+
+    traverseTree(nodeId, docModelTree, [&](TreeNodeId id) {
+        const TreeNodeId mappedId = this->resolveMappedGraphicsNodeId(id);
+        if (mappedId != 0 && seen.insert(mappedId).second)
+            targetNodes.push_back(mappedId);
+    });
+
+    if (targetNodes.empty()) {
+        const TreeNodeId mappedId = this->resolveMappedGraphicsNodeId(nodeId);
+        if (mappedId != 0)
+            targetNodes.push_back(mappedId);
+    }
+
+    if (targetNodes.empty())
+        return;
+
+    for (TreeNodeId targetId : targetNodes) {
+        GraphicsObjectPtr obj;
+        if (value > 0.001)
+            obj = this->materializeUniqueGraphicsObject(targetId);
+        else
+            obj = this->findMappedGraphicsObject(targetId);
+
+        if (!obj)
+            continue;
+
+        const bool wasVisible = m_gfxScene.isObjectVisible(obj);
+        if (value > 0.001) {
+            m_gfxScene.setObjectTransparency(obj, value);
+            if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+                if (auto xcafObj = OccHandle<XCAFPrs_AISObject>::DownCast(obj))
+                    xcafObj->DispatchStyles(false);
+
+                for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                    if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                        drw->SetOwnTransparency(value);
+                        if (drw->HasOwnShadingAspect() || drw->SetupOwnShadingAspect(coloredShape->Attributes()))
+                            drw->ShadingAspect()->SetTransparency(value);
+                    }
+                }
+                coloredShape->SetToUpdate();
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+            m_mapNodeTransparency[targetId] = value;
+        }
+        else {
+            m_gfxScene.unsetObjectTransparency(obj);
+            if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+                for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                    if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                        drw->UnsetOwnTransparency();
+                        if (drw->HasOwnShadingAspect())
+                            drw->ShadingAspect()->SetTransparency(0.0);
+                    }
+                }
+                coloredShape->SetToUpdate();
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+            m_mapNodeTransparency.erase(targetId);
+        }
+
+        if (!wasVisible)
+            m_gfxScene.setObjectVisible(obj, false);
+    }
+
+    m_gfxScene.redraw();
+}
+
+double GuiDocument::nodeTransparency(TreeNodeId nodeId) const
+{
+    auto itDirect = m_mapNodeTransparency.find(nodeId);
+    if (itDirect != m_mapNodeTransparency.cend())
+        return itDirect->second;
+
+    const TreeNodeId mappedId = this->resolveMappedGraphicsNodeId(nodeId);
+    if (mappedId != 0) {
+        auto itMapped = m_mapNodeTransparency.find(mappedId);
+        if (itMapped != m_mapNodeTransparency.cend())
+            return itMapped->second;
+    }
+
+    if (m_document) {
+        double found = 0.0;
+        traverseTree(nodeId, m_document->modelTree(), [&](TreeNodeId id) {
+            if (found > 0.0)
+                return;
+            const TreeNodeId childMapped = this->resolveMappedGraphicsNodeId(id);
+            if (childMapped != 0) {
+                auto it = m_mapNodeTransparency.find(childMapped);
+                if (it != m_mapNodeTransparency.cend())
+                    found = it->second;
+            }
+        });
+        if (found > 0.0)
+            return found;
+    }
+
+    return 0.0;
+}
+
+void GuiDocument::setAutoPartColoring(bool on)
+{
+    if (on == m_isAutoPartColoringOn)
+        return;
+
+    auto fnApplyNodeTransparency = [&](TreeNodeId targetId, const GraphicsObjectPtr& obj) {
+        auto itTransp = m_mapNodeTransparency.find(targetId);
+        if (itTransp == m_mapNodeTransparency.cend() || itTransp->second <= 0.001)
+            return;
+
+        const double transp = itTransp->second;
+        m_gfxScene.setObjectTransparency(obj, transp);
+        if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+            for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                    drw->SetOwnTransparency(transp);
+                    if (drw->HasOwnShadingAspect() || drw->SetupOwnShadingAspect(coloredShape->Attributes()))
+                        drw->ShadingAspect()->SetTransparency(transp);
+                }
+            }
+        }
+    };
+
+    if (on) {
+        m_mapAutoColorSnapshot.clear();
+        std::vector<TreeNodeId> vecTargetIds;
+        if (m_document) {
+            traverseTree(m_document->modelTree(), [&](TreeNodeId id) {
+                const GraphicsEntity* entity = this->findGraphicsEntity(m_document->modelTree().nodeRoot(id));
+                if (entity && entity->mapTreeNodeGfxObject.find(id) != entity->mapTreeNodeGfxObject.cend())
+                    vecTargetIds.push_back(id);
+            });
+        }
+
+        for (TreeNodeId id : vecTargetIds)
+            this->materializeUniqueGraphicsObject(id);
+
+        for (size_t idx = 0; idx < vecTargetIds.size(); ++idx) {
+            const TreeNodeId id = vecTargetIds[idx];
+            GraphicsObjectPtr obj = this->findMappedGraphicsObject(id);
+            if (!obj)
+                continue;
+
+            const bool wasVisible = m_gfxScene.isObjectVisible(obj);
+            if (auto xcafObj = OccHandle<XCAFPrs_AISObject>::DownCast(obj))
+                xcafObj->DispatchStyles(false);
+
+            AutoColorSnapshot snap;
+            if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+                snap.isColoredShape = true;
+                snap.hasGlobalColor = coloredShape->HasColor();
+                if (snap.hasGlobalColor)
+                    coloredShape->Color(snap.globalColor);
+
+                for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                    AutoColorCustomAspect aspect;
+                    aspect.subShape = it.Key();
+                    if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                        aspect.isHidden = drw->IsHidden();
+                        aspect.hasOwnColor = drw->HasOwnColor();
+                        if (aspect.hasOwnColor && drw->ShadingAspect())
+                            aspect.color = drw->ShadingAspect()->Color();
+                        aspect.hasOwnTransparency = drw->HasOwnTransparency();
+                        if (aspect.hasOwnTransparency && drw->ShadingAspect())
+                            aspect.transparency = drw->ShadingAspect()->Transparency();
+                    }
+                    snap.customAspects.push_back(std::move(aspect));
+                }
+            }
+            else if (auto meshVisu = OccHandle<MeshVS_Mesh>::DownCast(obj)) {
+                snap.isMesh = true;
+                if (meshVisu->GetDrawer())
+                    meshVisu->GetDrawer()->GetColor(MeshVS_DA_InteriorColor, snap.meshInteriorColor);
+            }
+            else {
+                snap.hasGlobalColor = obj->HasColor();
+                if (snap.hasGlobalColor)
+                    obj->Color(snap.globalColor);
+            }
+            m_mapAutoColorSnapshot.emplace(id, std::move(snap));
+
+            const double hue = std::fmod(static_cast<double>(idx) * 0.618033988749895, 1.0);
+            const Quantity_Color partColor = Internal::hsvToOccColor(hue, 0.68, 0.85);
+            if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+                coloredShape->SetColor(partColor);
+                for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                    if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                        drw->SetOwnColor(partColor);
+                        if (drw->HasOwnShadingAspect() || drw->SetupOwnShadingAspect(coloredShape->Attributes()))
+                            drw->ShadingAspect()->SetColor(partColor);
+                    }
+                }
+                fnApplyNodeTransparency(id, obj);
+                coloredShape->SetToUpdate();
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+            else if (auto meshVisu = OccHandle<MeshVS_Mesh>::DownCast(obj)) {
+                if (meshVisu->GetDrawer())
+                    meshVisu->GetDrawer()->SetColor(MeshVS_DA_InteriorColor, partColor);
+                fnApplyNodeTransparency(id, obj);
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+            else {
+                obj->SetColor(partColor);
+                fnApplyNodeTransparency(id, obj);
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+
+            if (!wasVisible)
+                m_gfxScene.setObjectVisible(obj, false);
+        }
+
+        m_isAutoPartColoringOn = true;
+    }
+    else {
+        for (const auto& [id, snap] : m_mapAutoColorSnapshot) {
+            GraphicsObjectPtr obj = this->findMappedGraphicsObject(id);
+            if (!obj)
+                continue;
+
+            const bool wasVisible = m_gfxScene.isObjectVisible(obj);
+            if (snap.isColoredShape) {
+                if (auto coloredShape = OccHandle<AIS_ColoredShape>::DownCast(obj)) {
+                    if (snap.hasGlobalColor)
+                        coloredShape->SetColor(snap.globalColor);
+                    else
+                        coloredShape->UnsetColor();
+
+                    if (snap.customAspects.empty()) {
+                        coloredShape->ClearCustomAspects();
+                    }
+                    else {
+                        for (const AutoColorCustomAspect& aspect : snap.customAspects) {
+                            const OccHandle<AIS_ColoredDrawer>& drw = coloredShape->CustomAspects(aspect.subShape);
+                            if (drw) {
+                                drw->SetHidden(aspect.isHidden);
+                                if (aspect.hasOwnColor) {
+                                    drw->SetOwnColor(aspect.color);
+                                    if (drw->HasOwnShadingAspect() || drw->SetupOwnShadingAspect(coloredShape->Attributes()))
+                                        drw->ShadingAspect()->SetColor(aspect.color);
+                                }
+                                else {
+                                    drw->UnsetOwnColor();
+                                }
+                                if (aspect.hasOwnTransparency) {
+                                    drw->SetOwnTransparency(aspect.transparency);
+                                    if (drw->HasOwnShadingAspect() || drw->SetupOwnShadingAspect(coloredShape->Attributes()))
+                                        drw->ShadingAspect()->SetTransparency(aspect.transparency);
+                                }
+                                else {
+                                    drw->UnsetOwnTransparency();
+                                }
+                            }
+                        }
+                    }
+
+                    fnApplyNodeTransparency(id, obj);
+                    if (this->nodeTransparency(id) <= 0.001) {
+                        m_gfxScene.unsetObjectTransparency(obj);
+                        for (AIS_DataMapOfShapeDrawer::Iterator it(coloredShape->CustomAspectsMap()); it.More(); it.Next()) {
+                            if (const OccHandle<AIS_ColoredDrawer>& drw = it.Value()) {
+                                drw->UnsetOwnTransparency();
+                                if (drw->HasOwnShadingAspect())
+                                    drw->ShadingAspect()->SetTransparency(0.0);
+                            }
+                        }
+                    }
+                    coloredShape->SetToUpdate();
+                    m_gfxScene.recomputeObjectPresentation(obj);
+                }
+            }
+            else if (snap.isMesh) {
+                if (auto meshVisu = OccHandle<MeshVS_Mesh>::DownCast(obj)) {
+                    if (meshVisu->GetDrawer())
+                        meshVisu->GetDrawer()->SetColor(MeshVS_DA_InteriorColor, snap.meshInteriorColor);
+                    fnApplyNodeTransparency(id, obj);
+                    if (this->nodeTransparency(id) <= 0.001)
+                        m_gfxScene.unsetObjectTransparency(obj);
+                    m_gfxScene.recomputeObjectPresentation(obj);
+                }
+            }
+            else {
+                if (snap.hasGlobalColor)
+                    obj->SetColor(snap.globalColor);
+                else
+                    obj->UnsetColor();
+                fnApplyNodeTransparency(id, obj);
+                if (this->nodeTransparency(id) <= 0.001)
+                    m_gfxScene.unsetObjectTransparency(obj);
+                m_gfxScene.recomputeObjectPresentation(obj);
+            }
+
+            if (!wasVisible)
+                m_gfxScene.setObjectVisible(obj, false);
+        }
+
+        m_mapAutoColorSnapshot.clear();
+        m_isAutoPartColoringOn = false;
+    }
+
+    m_gfxScene.redraw();
+    this->signalAutoPartColoringChanged.send(m_isAutoPartColoringOn);
+}
+
+GuiDocument::CameraState GuiDocument::captureCameraState() const
+{
+    if (m_v3dView.IsNull() || m_v3dView->Camera().IsNull())
+        return {};
+
+    const OccHandle<Graphic3d_Camera>& cam = m_v3dView->Camera();
+    CameraState state;
+    state.isValid = true;
+    state.eye = cam->Eye();
+    state.center = cam->Center();
+    state.up = cam->Up();
+    state.scale = cam->Scale();
+    state.fovy = cam->FOVy();
+    state.projectionType = cam->ProjectionType();
+    return state;
+}
+
+void GuiDocument::restoreCameraState(const CameraState& state)
+{
+    if (!state.isValid || m_v3dView.IsNull() || m_v3dView->Camera().IsNull())
+        return;
+
+    this->stopViewCameraAnimation();
+    const OccHandle<Graphic3d_Camera>& cam = m_v3dView->Camera();
+    cam->SetProjectionType(state.projectionType);
+    cam->SetEyeAndCenter(state.eye, state.center);
+    cam->SetUp(state.up);
+    cam->OrthogonalizeUp();
+    cam->SetFOVy(state.fovy);
+    cam->SetScale(state.scale);
+    m_v3dView->SetCamera(cam);
+    m_v3dView->ZFitAll();
+    m_gfxScene.redraw(m_v3dView);
+}
+
+GuiDocument::VisibilitySnapshot GuiDocument::captureVisibilitySnapshot() const
+{
+    VisibilitySnapshot snapshot;
+    if (!m_document)
+        return snapshot;
+
+    const std::unordered_map<TreeNodeId, std::string> nodePaths = this->buildCanonicalNodePaths();
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    traverseTree(docModelTree, [&](TreeNodeId id) {
+        if (docModelTree.nodeIsLeaf(id)) {
+            auto itPath = nodePaths.find(id);
+            if (itPath != nodePaths.cend())
+                snapshot.nodeVisibility.emplace(itPath->second, this->nodeVisibleState(id));
+        }
+    });
+
+    snapshot.isIsolateActive = m_isIsolateActive;
+    for (const auto& [id, state] : m_isolateSavedVisibility) {
+        auto itPath = nodePaths.find(id);
+        if (itPath != nodePaths.cend())
+            snapshot.isolateSavedVisibility.emplace(itPath->second, state);
+    }
+
+    snapshot.isAutoPartColoringOn = m_isAutoPartColoringOn;
+    for (const auto& [id, alpha] : m_mapNodeTransparency) {
+        auto itPath = nodePaths.find(id);
+        if (itPath != nodePaths.cend())
+            snapshot.nodeTransparency.emplace(itPath->second, alpha);
+    }
+
+    return snapshot;
+}
+
+void GuiDocument::restoreVisibilitySnapshot(const VisibilitySnapshot& snapshot)
+{
+    if (!m_document)
+        return;
+
+    if (m_isAutoPartColoringOn)
+        this->setAutoPartColoring(false);
+
+    m_isolateSavedVisibility.clear();
+    m_isIsolateActive = false;
+
+    const std::unordered_map<TreeNodeId, std::string> nodePaths = this->buildCanonicalNodePaths();
+    std::unordered_map<std::string, TreeNodeId> pathToNode;
+    pathToNode.reserve(nodePaths.size());
+    for (const auto& [id, path] : nodePaths)
+        pathToNode.emplace(path, id);
+
+    for (const auto& [path, state] : snapshot.nodeVisibility) {
+        auto itNode = pathToNode.find(path);
+        if (itNode != pathToNode.cend())
+            this->setNodeVisible(itNode->second, state == CheckState::On);
+    }
+
+    if (snapshot.isIsolateActive) {
+        m_isIsolateActive = true;
+        for (const auto& [path, state] : snapshot.isolateSavedVisibility) {
+            auto itNode = pathToNode.find(path);
+            if (itNode != pathToNode.cend())
+                m_isolateSavedVisibility.emplace(itNode->second, state);
+        }
+    }
+
+    for (const auto& [path, alpha] : snapshot.nodeTransparency) {
+        auto itNode = pathToNode.find(path);
+        if (itNode != pathToNode.cend())
+            this->setNodeTransparency(itNode->second, alpha);
+    }
+
+    if (snapshot.isAutoPartColoringOn)
+        this->setAutoPartColoring(true);
+
+    m_gfxScene.redraw();
+}
+
 void GuiDocument::setExplodingFactor(double t)
 {
     m_explodingFactor = t;
@@ -585,7 +1180,9 @@ void GuiDocument::onDocumentEntityAdded(TreeNodeId entityTreeNodeId)
 {
     this->mapEntity(entityTreeNodeId);
     BndUtils::add(&m_gfxBoundingBox, m_vecGraphicsEntity.back().bndBox);
-    GraphicsUtils::V3dView_fitAll(m_v3dView, this->graphicsBoundingBox(OnlySelectedGraphics | OnlyVisibleGraphics));
+    if (!m_skipFitAllOnEntityAdded)
+        GraphicsUtils::V3dView_fitAll(m_v3dView, this->graphicsBoundingBox(OnlySelectedGraphics | OnlyVisibleGraphics));
+
     this->signalGraphicsBoundingBoxChanged.send(m_gfxBoundingBox);
 }
 
@@ -735,7 +1332,18 @@ void GuiDocument::unmapEntity(TreeNodeId entityTreeNodeId)
 
     traverseTree(entityTreeNodeId, m_document->modelTree(), [=](TreeNodeId id) {
         m_mapTreeNodeCheckState.erase(id);
+        m_isolateSavedVisibility.erase(id);
+        m_mapNodeTransparency.erase(id);
+        m_mapAutoColorSnapshot.erase(id);
     });
+
+    if (m_vecGraphicsEntity.empty()) {
+        m_isIsolateActive = false;
+        if (m_isAutoPartColoringOn) {
+            m_isAutoPartColoringOn = false;
+            this->signalAutoPartColoringChanged.send(false);
+        }
+    }
 }
 
 const GuiDocument::GraphicsEntity* GuiDocument::findGraphicsEntity(TreeNodeId entityTreeNodeId) const
@@ -748,15 +1356,99 @@ const GuiDocument::GraphicsEntity* GuiDocument::findGraphicsEntity(TreeNodeId en
     return itFound != m_vecGraphicsEntity.cend() ? &(*itFound) : nullptr;
 }
 
+GuiDocument::GraphicsEntity* GuiDocument::findGraphicsEntity(TreeNodeId entityTreeNodeId)
+{
+    auto itFound = std::find_if(
+        m_vecGraphicsEntity.begin(),
+        m_vecGraphicsEntity.end(),
+        [=](const GraphicsEntity& item) { return item.treeNodeId == entityTreeNodeId; }
+    );
+    return itFound != m_vecGraphicsEntity.end() ? &(*itFound) : nullptr;
+}
+
+TreeNodeId GuiDocument::resolveMappedGraphicsNodeId(TreeNodeId nodeId) const
+{
+    if (!m_document || nodeId == 0)
+        return 0;
+
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    const GraphicsEntity* entity = this->findGraphicsEntity(docModelTree.nodeRoot(nodeId));
+    if (!entity)
+        return 0;
+
+    if (entity->mapTreeNodeGfxObject.find(nodeId) != entity->mapTreeNodeGfxObject.cend())
+        return nodeId;
+
+    if (docModelTree.nodeIsLeaf(nodeId) && !docModelTree.nodeIsRoot(nodeId)) {
+        const TreeNodeId parentId = docModelTree.nodeParent(nodeId);
+        if (XCaf::isShapeReference(docModelTree.nodeData(parentId))
+            && entity->mapTreeNodeGfxObject.find(parentId) != entity->mapTreeNodeGfxObject.cend())
+        {
+            return parentId;
+        }
+    }
+
+    return 0;
+}
+
+GraphicsObjectPtr GuiDocument::findMappedGraphicsObject(TreeNodeId mappedNodeId) const
+{
+    if (!m_document || mappedNodeId == 0)
+        return {};
+
+    const GraphicsEntity* entity = this->findGraphicsEntity(m_document->modelTree().nodeRoot(mappedNodeId));
+    if (!entity)
+        return {};
+
+    return CppUtils::findValue(mappedNodeId, entity->mapTreeNodeGfxObject);
+}
+
+std::unordered_map<TreeNodeId, std::string> GuiDocument::buildCanonicalNodePaths() const
+{
+    std::unordered_map<TreeNodeId, std::string> result;
+    if (!m_document)
+        return result;
+
+    const Tree<TDF_Label>& docModelTree = m_document->modelTree();
+    auto fnVisit = [&](auto& self, TreeNodeId id, const std::string& parentPath, std::unordered_map<std::string, int>& siblingCounts) -> void {
+        std::string name = to_stdString(CafUtils::labelAttrStdName(docModelTree.nodeData(id)));
+        if (name.empty() && XCaf::isShapeReference(docModelTree.nodeData(id)))
+            name = to_stdString(CafUtils::labelAttrStdName(XCaf::shapeReferred(docModelTree.nodeData(id))));
+        if (name.empty())
+            name = "Node";
+
+        std::replace(name.begin(), name.end(), '/', '_');
+        const int occIdx = siblingCounts[name]++;
+        const std::string segment = name + "[" + std::to_string(occIdx) + "]";
+        const std::string fullPath = parentPath.empty() ? segment : (parentPath + "/" + segment);
+        result.emplace(id, fullPath);
+
+        std::unordered_map<std::string, int> childCounts;
+        visitDirectChildren(id, docModelTree, [&](TreeNodeId childId) {
+            self(self, childId, fullPath, childCounts);
+        });
+    };
+
+    std::unordered_map<std::string, int> rootCounts;
+    for (TreeNodeId rootId : docModelTree.roots())
+        fnVisit(fnVisit, rootId, {}, rootCounts);
+
+    return result;
+}
+
 void GuiDocument::applyExplodingFactor(const GraphicsEntity& entity, double t)
 {
+    for (const GraphicsEntity::Object& object : entity.vecObject)
+        this->applyExplodingFactor(entity, object, t);
+}
+
+void GuiDocument::applyExplodingFactor(const GraphicsEntity& entity, const GraphicsEntity::Object& object, double t)
+{
     const gp_Pnt entityCenter = BndBoxCoords::get(entity.bndBox).center();
-    for (const GraphicsEntity::Object& object : entity.vecObject) {
-        const gp_Vec vecDirection(entityCenter, BndBoxCoords::get(object.bndBox).center());
-        gp_Trsf trsfMove;
-        trsfMove.SetTranslation(2 * t * vecDirection);
-        m_gfxScene.setObjectTransformation(object.ptr, trsfMove * object.trsfOriginal);
-    }
+    const gp_Vec vecDirection(entityCenter, BndBoxCoords::get(object.bndBox).center());
+    gp_Trsf trsfMove;
+    trsfMove.SetTranslation(2 * t * vecDirection);
+    m_gfxScene.setObjectTransformation(object.ptr, trsfMove * object.trsfOriginal);
 }
 
 void GuiDocument::v3dViewTrihedronDisplay(Aspect_TypeOfTriedronPosition corner)

@@ -7,16 +7,26 @@
 
 #include "qttest_utils.h"
 #include "../src/base/application.h"
+#include "../src/base/brep_utils.h"
+#include "../src/base/caf_utils.h"
 #include "../src/base/geom_utils.h"
+#include "../src/base/io_system.h"
 #include "../src/base/math_const.h"
 #include "../src/base/task_progress.h"
 #include "../src/base/unit_system.h"
+#include "../src/base/xcaf.h"
+#include "../src/io_occ/io_occ.h"
 #include "../src/io_occ/io_occ_stl.h"
+#include "../src/measure/interference_detector.h"
+#include "../src/measure/measure_display.h"
+#include "../src/measure/measure_mass_properties.h"
 #include "../src/measure/measure_tool_brep.h"
 #include "../qtcommon/qstring_conv.h"
 
+#include <AIS_Shape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -28,6 +38,7 @@
 #include <GC_MakeEllipse.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Pln.hxx>
 
 #include <QtCore/QtDebug>
 #include <cmath>
@@ -261,6 +272,225 @@ void TestMeasure::BRepBoundingBox_NullShape_test()
 {
     const TopoDS_Shape nullShape;
     MAYO_QVERIFY_THROWS_EXCEPTION(IMeasureError, MeasureToolBRep::brepBoundingBox(nullShape));
+}
+
+void TestMeasure::BRepMassProperties_test()
+{
+    // 1. Analytical 10x20x30 mm box
+    const TopoDS_Shape boxShape = BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.), gp_Pnt(10., 20., 30.));
+    const double rhoAl = BRepMassProperties::presetDensityGPerCm3(MaterialPreset::Aluminum6061);
+    QVERIFY(std::abs(rhoAl - 2.70) < 1e-6);
+
+    const MassPropertiesResult boxRes = BRepMassProperties::compute(boxShape, rhoAl);
+    QVERIFY(boxRes.isValid);
+    QVERIFY(boxRes.hasSolidVolume);
+    QVERIFY(GeomUtils::equal(boxRes.bndMin, gp_Pnt(0., 0., 0.), 1e-4));
+    QVERIFY(GeomUtils::equal(boxRes.bndMax, gp_Pnt(10., 20., 30.), 1e-4));
+    QVERIFY(std::abs((boxRes.lengthX / Quantity_Millimeter) - 10.0) < 1e-3);
+    QVERIFY(std::abs((boxRes.lengthY / Quantity_Millimeter) - 20.0) < 1e-3);
+    QVERIFY(std::abs((boxRes.lengthZ / Quantity_Millimeter) - 30.0) < 1e-3);
+    QVERIFY(std::abs((boxRes.volume / Quantity_CubicMillimeter) - 6000.0) < 1e-2);
+    QVERIFY(std::abs((boxRes.surfaceArea / Quantity_SquareMillimeter) - 2200.0) < 1e-2);
+    QVERIFY(GeomUtils::equal(boxRes.centroid, gp_Pnt(5., 10., 15.), 1e-3));
+
+    const double expectedMassGramsAl = 6000.0 * 2.70 * 1e-3; // 16.20 g
+    QVERIFY(std::abs((boxRes.mass / Quantity_Gram) - expectedMassGramsAl) < 1e-3);
+    QVERIFY(std::abs((boxRes.mass / Quantity_Kilogram) - (expectedMassGramsAl * 1e-3)) < 1e-6);
+
+    // Analytical centroidal inertia tensor for a cuboid: Ixx = m*(dy^2+dz^2)/12, etc.
+    QVERIFY(std::abs(boxRes.ixx - (expectedMassGramsAl * (20. * 20. + 30. * 30.) / 12.0)) < 1e-2);
+    QVERIFY(std::abs(boxRes.iyy - (expectedMassGramsAl * (10. * 10. + 30. * 30.) / 12.0)) < 1e-2);
+    QVERIFY(std::abs(boxRes.izz - (expectedMassGramsAl * (10. * 10. + 20. * 20.) / 12.0)) < 1e-2);
+    QVERIFY(std::abs(boxRes.ixy) < 1e-3 && std::abs(boxRes.ixz) < 1e-3 && std::abs(boxRes.iyz) < 1e-3);
+
+    // 2. All 6 material presets + rescaleDensity
+    struct PresetCase {
+        MaterialPreset preset;
+        double expectedDensity;
+    };
+    const PresetCase presetCases[] = {
+        { MaterialPreset::Aluminum6061,      2.70 },
+        { MaterialPreset::StainlessSteel304, 7.93 },
+        { MaterialPreset::Steel45,           7.85 },
+        { MaterialPreset::PLA,               1.24 },
+        { MaterialPreset::PETG,              1.27 },
+        { MaterialPreset::CarbonPlate,       1.60 }
+    };
+    for (const PresetCase& pc : presetCases) {
+        const double rho = BRepMassProperties::presetDensityGPerCm3(pc.preset);
+        QVERIFY(std::abs(rho - pc.expectedDensity) < 1e-6);
+        const MassPropertiesResult rescaled = BRepMassProperties::rescaleDensity(boxRes, rho);
+        const double expectedMassG = 6.0 * pc.expectedDensity;
+        QVERIFY(std::abs((rescaled.mass / Quantity_Gram) - expectedMassG) < 1e-3);
+        QVERIFY(std::abs(rescaled.ixx - (expectedMassG * (400. + 900.) / 12.0)) < 1e-2);
+    }
+
+    // 2b. Rescale from zero density using preserved unit inertia tensor
+    const MassPropertiesResult zeroDensityRes = BRepMassProperties::compute(boxShape, 0.0);
+    QVERIFY(zeroDensityRes.isValid && zeroDensityRes.hasSolidVolume);
+    QCOMPARE(zeroDensityRes.mass / Quantity_Gram, 0.);
+    QCOMPARE(zeroDensityRes.ixx, 0.);
+    QCOMPARE(zeroDensityRes.iyy, 0.);
+    QCOMPARE(zeroDensityRes.izz, 0.);
+
+    const MassPropertiesResult rescaledFromZero = BRepMassProperties::rescaleDensity(zeroDensityRes, rhoAl);
+    QVERIFY(std::abs((rescaledFromZero.mass / Quantity_Gram) - 16.20) < 1e-3);
+    QVERIFY(std::abs(rescaledFromZero.ixx - 1755.0) < 1e-2);
+    QVERIFY(std::abs(rescaledFromZero.iyy - 1350.0) < 1e-2);
+    QVERIFY(std::abs(rescaledFromZero.izz - 675.0) < 1e-2);
+    QVERIFY(std::abs(rescaledFromZero.ixy) < 1e-3 && std::abs(rescaledFromZero.ixz) < 1e-3 && std::abs(rescaledFromZero.iyz) < 1e-3);
+
+    // 3. Open-shell / non-solid fallback
+    const TopoDS_Face openFace = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0., 10., 0., 20.);
+    const MassPropertiesResult openRes = BRepMassProperties::compute(openFace, rhoAl);
+    QVERIFY(openRes.isValid);
+    QVERIFY(!openRes.hasSolidVolume);
+    QCOMPARE(openRes.volume / Quantity_CubicMillimeter, 0.);
+    QCOMPARE(openRes.mass / Quantity_Kilogram, 0.);
+    QVERIFY(std::abs((openRes.surfaceArea / Quantity_SquareMillimeter) - 200.0) < 1e-3);
+    QCOMPARE(openRes.ixx, 0.);
+    QCOMPARE(openRes.iyy, 0.);
+    QCOMPARE(openRes.izz, 0.);
+
+    // 4. Ancestor/descendant deduplication on test_eval_assembly.step
+    auto app = makeOccHandle<Application>();
+    IO::System ioSys;
+    ioSys.addFactoryReader(std::make_unique<IO::OccFactoryReader>());
+    IO::addPredefinedFormatProbes(&ioSys);
+    DocumentPtr doc = app->newDocument();
+    QVERIFY(ioSys.importInDocument().targetDocument(doc).withFilepath("tests/inputs/test_eval_assembly.step").execute());
+
+    const TreeNodeId rootId = doc->firstEntityNodeId();
+    const TreeNodeId childId = doc->modelTree().nodeChildFirst(rootId);
+    QVERIFY(rootId != 0 && childId != 0);
+
+    const TreeNodeId rootOnly[] = { rootId };
+    const TreeNodeId rootPlusChild[] = { rootId, childId };
+    const MassPropertiesResult resRootOnly = BRepMassProperties::computeForNodes(doc, rootOnly, rhoAl);
+    const MassPropertiesResult resDedup = BRepMassProperties::computeForNodes(doc, rootPlusChild, rhoAl);
+    QVERIFY(resRootOnly.isValid && resRootOnly.hasSolidVolume);
+    QVERIFY(std::abs((resDedup.volume / Quantity_CubicMillimeter) - (resRootOnly.volume / Quantity_CubicMillimeter)) < 1e-3);
+    QVERIFY(std::abs((resDedup.mass / Quantity_Gram) - (resRootOnly.mass / Quantity_Gram)) < 1e-3);
+}
+
+void TestMeasure::MeasureToolBRep_HolesAndDeltas_test()
+{
+    MeasureToolBRep tool;
+    const auto modesCenter = tool.selectionModes(MeasureType::CircleCenter);
+    const auto modesDiam = tool.selectionModes(MeasureType::CircleDiameter);
+    const int faceMode = AIS_Shape::SelectionMode(TopAbs_FACE);
+    const int edgeMode = AIS_Shape::SelectionMode(TopAbs_EDGE);
+    QVERIFY(std::find(modesCenter.begin(), modesCenter.end(), faceMode) != modesCenter.end());
+    QVERIFY(std::find(modesCenter.begin(), modesCenter.end(), edgeMode) != modesCenter.end());
+    QVERIFY(std::find(modesDiam.begin(), modesDiam.end(), faceMode) != modesDiam.end());
+    QVERIFY(std::find(modesDiam.begin(), modesDiam.end(), edgeMode) != modesDiam.end());
+
+    auto app = makeOccHandle<Application>();
+    IO::System ioSys;
+    ioSys.addFactoryReader(std::make_unique<IO::OccFactoryReader>());
+    IO::addPredefinedFormatProbes(&ioSys);
+    DocumentPtr doc = app->newDocument();
+    QVERIFY(ioSys.importInDocument().targetDocument(doc).withFilepath("tests/inputs/test_eval_assembly.step").execute());
+
+    TopoDS_Face faceHole10;
+    TopoDS_Face faceHole16;
+    traverseTree(doc->modelTree(), [&](TreeNodeId nodeId) {
+        if (!doc->modelTree().nodeIsLeaf(nodeId))
+            return;
+
+        const TopoDS_Shape worldShape = BRepMassProperties::worldShapeForNode(doc, nodeId);
+        BRepUtils::forEachSubFace(worldShape, [&](const TopoDS_Face& face) {
+            if (!BRepUtils::isGeometric(face))
+                return;
+            const BRepAdaptor_Surface surf(face);
+            if (surf.GetType() != GeomAbs_Cylinder)
+                return;
+            const double radius = surf.Cylinder().Radius();
+            if (std::abs(radius - 5.0) < 1e-3 && faceHole10.IsNull())
+                faceHole10 = face;
+            else if (std::abs(radius - 8.0) < 1e-3 && faceHole16.IsNull())
+                faceHole16 = face;
+        });
+    });
+    QVERIFY(!faceHole10.IsNull());
+    QVERIFY(!faceHole16.IsNull());
+
+    const MeasureCircle circ10 = MeasureToolBRep::brepCircle(faceHole10);
+    QVERIFY(!circ10.isArc);
+    QVERIFY(std::abs(circ10.value.Radius() - 5.0) < 1e-3);
+    QVERIFY(std::abs(circ10.pntAnchor.Distance(circ10.value.Location()) - 5.0) < 1e-3);
+
+    const MeasureCircle circ16 = MeasureToolBRep::brepCircle(faceHole16);
+    QVERIFY(!circ16.isArc);
+    QVERIFY(std::abs(circ16.value.Radius() - 8.0) < 1e-3);
+
+    const MeasureDistance holeDist = MeasureToolBRep::brepCenterDistance(faceHole10, faceHole16);
+    QVERIFY(std::abs((holeDist.value / Quantity_Millimeter) - 65.0) < 1e-3);
+    QVERIFY(std::abs((holeDist.deltaX / Quantity_Millimeter) - (holeDist.pnt2.X() - holeDist.pnt1.X())) < 1e-6);
+    QVERIFY(std::abs((holeDist.deltaY / Quantity_Millimeter) - (holeDist.pnt2.Y() - holeDist.pnt1.Y())) < 1e-6);
+    QVERIFY(std::abs((holeDist.deltaZ / Quantity_Millimeter) - (holeDist.pnt2.Z() - holeDist.pnt1.Z())) < 1e-6);
+    QVERIFY(std::abs(std::abs(holeDist.deltaX / Quantity_Millimeter) - 60.0) < 1e-3);
+    QVERIFY(std::abs(std::abs(holeDist.deltaY / Quantity_Millimeter) - 20.0) < 1e-3);
+    QVERIFY(std::abs(std::abs(holeDist.deltaZ / Quantity_Millimeter) - 15.0) < 1e-3);
+    QVERIFY(holeDist.hole1Diameter.has_value() && holeDist.hole2Diameter.has_value());
+    QVERIFY(std::abs((*holeDist.hole1Diameter / Quantity_Millimeter) - 10.0) < 1e-3);
+    QVERIFY(std::abs((*holeDist.hole2Diameter / Quantity_Millimeter) - 16.0) < 1e-3);
+
+    // Formatting and sumAdd checks
+    MeasureDisplayConfig cfg;
+    MeasureDisplayDistance dispDist(holeDist);
+    dispDist.update(cfg);
+    const QString distText = to_QString(dispDist.text());
+    QVERIFY(distText.contains(QStringLiteral("65mm")));
+    QVERIFY(distText.contains(QStringLiteral("ΔX:")));
+    QVERIFY(distText.contains(QStringLiteral("ΔY:")));
+    QVERIFY(distText.contains(QStringLiteral("ΔZ:")));
+    QVERIFY(distText.contains(QStringLiteral("Hole1: Φ10mm (R5mm)")));
+    QVERIFY(distText.contains(QStringLiteral("Hole2: Φ16mm (R8mm)")));
+
+    auto sumDist = BaseMeasureDisplay::createEmptySum(MeasureType::CenterDistance);
+    QVERIFY(sumDist && sumDist->isSumSupported());
+    sumDist->sumAdd(dispDist);
+    sumDist->sumAdd(dispDist);
+    sumDist->update(cfg);
+    const QString sumText = to_QString(sumDist->text());
+    QVERIFY(sumText.contains(QStringLiteral("Sum: 130mm")));
+    QVERIFY(sumText.contains(QStringLiteral("ΔX:")));
+    QVERIFY(!sumText.contains(QStringLiteral("Hole1:")));
+
+    MeasureDisplayCircleDiameter dispDiam(circ10);
+    dispDiam.update(cfg);
+    const QString diamText = to_QString(dispDiam.text());
+    QVERIFY(diamText.contains(QStringLiteral("Φ10mm")));
+    QVERIFY(diamText.contains(QStringLiteral("R5mm")));
+}
+
+void TestMeasure::InterferenceDetector_test()
+{
+    auto app = makeOccHandle<Application>();
+    IO::System ioSys;
+    ioSys.addFactoryReader(std::make_unique<IO::OccFactoryReader>());
+    IO::addPredefinedFormatProbes(&ioSys);
+    DocumentPtr doc = app->newDocument();
+    QVERIFY(ioSys.importInDocument().targetDocument(doc).withFilepath("tests/inputs/test_eval_assembly.step").execute());
+
+    const TreeNodeId rootIds[] = { doc->firstEntityNodeId() };
+    const std::vector<InterferencePartInput> parts = InterferenceDetector::collectPartsForNodes(doc, rootIds);
+    QCOMPARE(parts.size(), size_t(4));
+
+    const std::vector<InterferenceResult> results = InterferenceDetector::detect(parts);
+    QCOMPARE(results.size(), size_t(1));
+
+    const InterferenceResult& hit = results.front();
+    const QString nameA = QString::fromStdString(hit.nameA);
+    const QString nameB = QString::fromStdString(hit.nameB);
+    const bool expectedPair =
+        (nameA == QStringLiteral("Plate_Hole10_Overlap") && nameB == QStringLiteral("Block_Hole16_Overlap"))
+        || (nameB == QStringLiteral("Plate_Hole10_Overlap") && nameA == QStringLiteral("Block_Hole16_Overlap"));
+    QVERIFY2(expectedPair, qPrintable(QString("Unexpected pair: %1 vs %2").arg(nameA, nameB)));
+    QVERIFY(std::abs(hit.volumeMm3 - 3000.0) < 1e-1);
+    QVERIFY(!hit.intersectionShape.IsNull());
+    QVERIFY(!hit.bndBox.IsVoid());
 }
 
 } // namespace Mayo

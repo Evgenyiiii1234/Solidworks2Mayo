@@ -7,7 +7,9 @@
 #include "ui_widget_main_control.h"
 
 #include "../base/application.h"
+#include "../base/application_item_selection_model.h"
 #include "../base/cpp_utils.h"
+#include "../base/task_manager.h"
 #include "../graphics/graphics_utils.h"
 #include "../gui/gui_application.h"
 #include "../qtcommon/filepath_conv.h"
@@ -17,6 +19,7 @@
 #include "commands_api.h"
 #include "commands_file.h"
 #include "commands_window.h"
+#include "dialog_options.h"
 #include "document_files_watcher.h"
 #include "document_property_group.h"
 #include "gui_document_list_model.h"
@@ -31,6 +34,8 @@
 
 #include <QtDebug>
 #include <QtCore/QDir>
+#include <QtCore/QMetaObject>
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMessageBox>
@@ -57,6 +62,29 @@ WidgetMainControl::WidgetMainControl(GuiApplication* guiApp, QWidget* parent)
     m_ui->setupUi(this);
 
     m_ui->widget_ModelTree->registerGuiApplication(guiApp);
+    QObject::connect(
+        m_ui->widget_ModelTree, &WidgetModelTree::contextMenuRequested,
+        this, [this](const QPoint& globalPos) {
+            WidgetGuiDocument* targetWidget = nullptr;
+            if (m_guiApp && m_guiApp->selectionModel()) {
+                const auto selected = m_guiApp->selectionModel()->selectedItems();
+                if (!selected.empty() && !selected.front().document().IsNull()) {
+                    const Document::Identifier docId = selected.front().document()->identifier();
+                    for (int i = 0; i < this->widgetGuiDocumentCount(); ++i) {
+                        WidgetGuiDocument* w = this->widgetGuiDocument(i);
+                        if (w && w->documentIdentifier() == docId) {
+                            targetWidget = w;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!targetWidget)
+                targetWidget = this->currentWidgetGuiDocument();
+            if (targetWidget)
+                targetWidget->showContextMenuAt(globalPos, /*fromModelTree=*/true);
+        }
+    );
 
     m_ui->splitter_Main->setChildrenCollapsible(false);
 
@@ -106,32 +134,32 @@ WidgetMainControl::WidgetMainControl(GuiApplication* guiApp, QWidget* parent)
         this, &WidgetMainControl::onSplitterMainMoved
     );
 
-    guiApp->application()->signalDocumentFilePathChanged.connectSlot(
+    m_vecSignalConn.push_back(guiApp->application()->signalDocumentFilePathChanged.connectSlot(
         &WidgetMainControl::onDocumentFilePathChanged, this
-    );
-    guiApp->selectionModel()->signalChanged.connectSlot(
+    ));
+    m_vecSignalConn.push_back(guiApp->selectionModel()->signalChanged.connectSlot(
         &WidgetMainControl::onApplicationItemSelectionChanged, this
-    );
-    guiApp->signalGuiDocumentAdded.connectSlot(
+    ));
+    m_vecSignalConn.push_back(guiApp->signalGuiDocumentAdded.connectSlot(
         &WidgetMainControl::onGuiDocumentAdded, this
-    );
-    guiApp->signalGuiDocumentErased.connectSlot(
+    ));
+    m_vecSignalConn.push_back(guiApp->signalGuiDocumentErased.connectSlot(
         &WidgetMainControl::onGuiDocumentErased, this
-    );
+    ));
 
     // Document files monitoring
     auto appModule = AppModule::get();
-    const auto& propActionOnDocumentFileChange = appModule->properties()->actionOnDocumentFileChange;
-    m_docFilesWatcher->enable(propActionOnDocumentFileChange != ActionOnDocumentFileChange::None);
-    appModule->settings()->signalChanged.connectSlot([&](const Property* property) {
-        if (property == &propActionOnDocumentFileChange) {
-            m_docFilesWatcher->enable(propActionOnDocumentFileChange != ActionOnDocumentFileChange::None);
+    const auto* propActionOnDocumentFileChange = &appModule->properties()->actionOnDocumentFileChange;
+    m_docFilesWatcher->enable(*propActionOnDocumentFileChange != ActionOnDocumentFileChange::None);
+    m_vecSignalConn.push_back(appModule->settings()->signalChanged.connectSlot([this, propActionOnDocumentFileChange](const Property* property) {
+        if (property == propActionOnDocumentFileChange) {
+            m_docFilesWatcher->enable(*propActionOnDocumentFileChange != ActionOnDocumentFileChange::None);
             m_pendingDocsToReload.clear();
         }
-    });
-    m_docFilesWatcher->signalDocumentFileChanged.connectSlot(
+    }));
+    m_vecSignalConn.push_back(m_docFilesWatcher->signalDocumentFileChanged.connectSlot(
         &WidgetMainControl::onDocumentFileChanged, this
-    );
+    ));
 
     // Finalize setup
     m_ui->widget_LeftHeader->installEventFilter(this);
@@ -147,6 +175,17 @@ WidgetMainControl::WidgetMainControl(GuiApplication* guiApp, QWidget* parent)
 
 WidgetMainControl::~WidgetMainControl()
 {
+    for (SignalConnectionHandle& conn : m_vecSignalConn)
+        conn.disconnect();
+    m_vecSignalConn.clear();
+
+    for (auto& [guiDoc, conns] : m_mapGuiDocConn) {
+        for (SignalConnectionHandle& conn : conns)
+            conn.disconnect();
+    }
+    m_mapGuiDocConn.clear();
+
+    m_ptrCurrentNodeProperties.clear();
     delete m_ui;
 }
 
@@ -155,6 +194,10 @@ void WidgetMainControl::initialize(const CommandContainer* cmdContainer)
     assert(cmdContainer != nullptr);
 
     m_appContext = cmdContainer->appContext();
+    for (int i = 0; i < this->widgetGuiDocumentCount(); ++i) {
+        if (WidgetGuiDocument* w = this->widgetGuiDocument(i))
+            w->setAppContext(m_appContext);
+    }
     auto fnFindAction = [=](std::string_view cmdName) {
         QAction* action = cmdContainer->findCommandAction(cmdName);
         assert(action != nullptr);
@@ -439,11 +482,73 @@ QWidget* WidgetMainControl::recreateLeftHeaderPlaceHolder()
 
 void WidgetMainControl::reloadDocumentAfterChange(const DocumentPtr& doc)
 {
-    // Helper function to reload document
-    auto fnReloadDoc = [this](const DocumentPtr& doc) {
-        while (doc->entityCount() > 0)
-            doc->destroyEntity(doc->firstEntityNodeId());
-        FileCommandTools::importInDocument(m_appContext, doc, doc->filePath());
+    if (doc.IsNull())
+        return;
+
+    // Helper function to reload document while preserving camera pose, zoom, and visibility states
+    auto fnReloadDoc = [this](const DocumentPtr& targetDoc) {
+        if (targetDoc.IsNull() || !m_appContext)
+            return;
+
+        GuiDocument* guiDoc = m_guiApp->findGuiDocument(targetDoc);
+        GuiDocument::CameraState camState;
+        GuiDocument::VisibilitySnapshot visSnapshot;
+        bool hasGuiState = false;
+        if (guiDoc) {
+            camState = guiDoc->captureCameraState();
+            visSnapshot = guiDoc->captureVisibilitySnapshot();
+            hasGuiState = true;
+            guiDoc->setSkipFitAllOnEntityAdded(true);
+        }
+
+        const Document::Identifier docId = targetDoc->identifier();
+        const FilePath fp = targetDoc->filePath();
+
+        while (targetDoc->entityCount() > 0)
+            targetDoc->destroyEntity(targetDoc->firstEntityNodeId());
+
+        QPointer<WidgetMainControl> self(this);
+        auto connPtr = std::make_shared<SignalConnectionHandle>();
+        FileCommandTools::importInDocumentWithTaskId(
+            m_appContext,
+            targetDoc,
+            fp,
+            [self, docId, hasGuiState, camState, visSnapshot, connPtr](TaskId reloadTaskId) {
+                if (!self || !self->m_appContext)
+                    return;
+
+                *connPtr = self->m_appContext->taskMgr()->signalEnded.connectSlot(
+                    [self, docId, reloadTaskId, hasGuiState, camState, visSnapshot, connPtr](TaskId endedId) {
+                        if (endedId != reloadTaskId)
+                            return;
+
+                        connPtr->disconnect();
+                        if (!self)
+                            return;
+
+                        QMetaObject::invokeMethod(self.data(), [self, docId, hasGuiState, camState, visSnapshot]() {
+                            if (!self || !self->m_guiApp)
+                                return;
+
+                            DocumentPtr reloadedDoc = self->m_guiApp->application()->findDocumentByIdentifier(docId);
+                            if (reloadedDoc.IsNull())
+                                return;
+
+                            GuiDocument* reloadedGuiDoc = self->m_guiApp->findGuiDocument(reloadedDoc);
+                            if (!reloadedGuiDoc)
+                                return;
+
+                            if (hasGuiState) {
+                                reloadedGuiDoc->restoreVisibilitySnapshot(visSnapshot);
+                                reloadedGuiDoc->restoreCameraState(camState);
+                            }
+                            reloadedGuiDoc->setSkipFitAllOnEntityAdded(false);
+                            reloadedGuiDoc->graphicsView().redraw();
+                        }, Qt::QueuedConnection);
+                    }
+                );
+            }
+        );
     };
 
     // Shortcut on "action" property
@@ -517,11 +622,15 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
     auto appModule = AppModule::get();
     auto appProps = appModule->properties();
     auto widget = new WidgetGuiDocument(guiDoc);
+    widget->setAppContext(m_appContext);
     guiDoc->setDevicePixelRatio(widget->devicePixelRatioF());
     guiDoc->setViewTrihedronCorner(appProps->graphicsViewCubeCornerValue());
     auto widgetCtrl = widget->controller();
     widgetCtrl->setInstantZoomFactor(appProps->instantZoomFactor);
     widgetCtrl->setNavigationStyle(appProps->navigationStyle);
+    widgetCtrl->setInvertWheelZoom(appProps->invertWheelZoom);
+    widgetCtrl->setZoomToCursor(appProps->zoomToCursor);
+    widgetCtrl->setRotationDamping(appProps->rotationDamping);
     if (appProps->defaultShowOriginTrihedron) {
         guiDoc->toggleOriginTrihedronVisibility();
         gfxScene->redraw();
@@ -535,8 +644,24 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
                 widgetCtrl->setNavigationStyle(appProps->navigationStyle);
             else if (setting == &appProps->viewCubeCorner)
                 guiDoc->setViewTrihedronCorner(appProps->graphicsViewCubeCornerValue());
+            else if (setting == &appProps->invertWheelZoom)
+                widgetCtrl->setInvertWheelZoom(appProps->invertWheelZoom);
+            else if (setting == &appProps->zoomToCursor)
+                widgetCtrl->setZoomToCursor(appProps->zoomToCursor);
+            else if (setting == &appProps->rotationDamping)
+                widgetCtrl->setRotationDamping(appProps->rotationDamping);
         }
     );
+    QObject::connect(widget, &WidgetGuiDocument::locateInModelTreeRequested, this, [this](const DocumentTreeNode& node) {
+        if (!this->widgetLeftSideBar()->isVisible())
+            this->widgetLeftSideBar()->setVisible(true);
+        m_ui->combo_LeftContents->setCurrentIndex(0);
+        m_ui->widget_ModelTree->locateNode(node);
+    });
+    QObject::connect(widget, &WidgetGuiDocument::openOptionsRequested, this, [this] {
+        auto dlg = new DialogOptions(AppModule::get()->settings(), this->window());
+        QtWidgetsUtils::asyncDialogExec(dlg);
+    });
     // NOTE
     // "mutable" lambda needed here because the captured variable needs to be modified
     // By default, with a lambda, variables captured by value are immutable(const)
@@ -547,7 +672,7 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
     // React to mouse move in 3D view:
     //   * update highlighting
     //   * compute and display 3D mouse coordinates(by silent picking)
-    widgetCtrl->signalMouseMoved.connectSlot([=](int xPos, int yPos) {
+    auto connMouseMoved = widgetCtrl->signalMouseMoved.connectSlot([=](int xPos, int yPos) {
         const double dpRatio = this->devicePixelRatioF();
         gfxScene->highlightAt(xPos * dpRatio, yPos * dpRatio, guiDoc->v3dView());
         widget->view()->redraw();
@@ -563,6 +688,8 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
         m_ui->label_ValuePosZ->setText(QString::number(pos3d.Z(), 'f', 3));
     });
 
+    m_mapGuiDocConn[guiDoc] = { connSettingsSignalChanged, connMouseMoved };
+
     m_ui->stack_GuiDocuments->addWidget(widget);
     const int newDocIndex = m_guiApp->application()->documentCount() - 1;
     this->setCurrentDocumentIndex(newDocIndex);
@@ -570,6 +697,13 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
 
 void WidgetMainControl::onGuiDocumentErased(const GuiDocument* guiDoc)
 {
+    auto itConn = m_mapGuiDocConn.find(guiDoc);
+    if (itConn != m_mapGuiDocConn.end()) {
+        for (SignalConnectionHandle& conn : itConn->second)
+            conn.disconnect();
+        m_mapGuiDocConn.erase(itConn);
+    }
+
     const Document::Identifier docId = guiDoc->document()->identifier();
     const int widgetCount = this->widgetGuiDocumentCount();
     for (int i = 0; i < widgetCount; ++i) {

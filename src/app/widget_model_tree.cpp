@@ -17,6 +17,7 @@
 #include <QtCore/QtDebug>
 #include <QtCore/QMetaType>
 #include <QtGui/QMouseEvent>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItemIterator>
 
@@ -139,7 +140,25 @@ WidgetModelTree::WidgetModelTree(QWidget* widget)
       m_ui(new Ui_WidgetModelTree)
 {
     m_ui->setupUi(this);
+    m_editSearch = m_ui->edit_Search;
+    m_editSearch->setClearButtonEnabled(true);
+    m_editSearch->setPlaceholderText(tr("Search parts..."));
+    QObject::connect(m_editSearch, &QLineEdit::textChanged, this, &WidgetModelTree::applyFilter);
+
     m_ui->treeWidget_Model->setUniformRowHeights(true);
+    m_ui->treeWidget_Model->setContextMenuPolicy(Qt::CustomContextMenu);
+    QObject::connect(
+        m_ui->treeWidget_Model, &QWidget::customContextMenuRequested,
+        this, [this](const QPoint& pos) {
+            QTreeWidgetItem* item = m_ui->treeWidget_Model->itemAt(pos);
+            if (item && !item->isSelected()) {
+                m_ui->treeWidget_Model->clearSelection();
+                item->setSelected(true);
+                m_ui->treeWidget_Model->setCurrentItem(item);
+            }
+            emit this->contextMenuRequested(m_ui->treeWidget_Model->viewport()->mapToGlobal(pos));
+        }
+    );
     for (const BuilderPtr& ptrBuilder : Internal::arrayPrototypeBuilder()) {
         m_vecBuilder.push_back(ptrBuilder->clone());
         m_vecBuilder.back()->setTreeWidget(m_ui->treeWidget_Model);
@@ -175,6 +194,12 @@ WidgetModelTree::WidgetModelTree(QWidget* widget)
 
 WidgetModelTree::~WidgetModelTree()
 {
+    for (SignalConnectionHandle& conn : m_vecSignalConn)
+        conn.disconnect();
+    m_vecSignalConn.clear();
+
+    this->connectTreeModelDataChanged(false);
+    this->connectTreeWidgetDocumentSelectionChanged(false);
     delete m_ui;
 }
 
@@ -192,6 +217,61 @@ void WidgetModelTree::refreshItemText(const ApplicationItem& appItem)
         if (treeItemDocItem)
             this->findSupportBuilder(node)->refreshTextTreeItem(node, treeItemDocItem);
     }
+
+    if (!this->filterText().isEmpty())
+        this->applyFilter(this->filterText());
+}
+
+void WidgetModelTree::setFilterText(const QString& text)
+{
+    if (m_editSearch)
+        m_editSearch->setText(text);
+    else
+        this->applyFilter(text);
+}
+
+QString WidgetModelTree::filterText() const
+{
+    return m_editSearch ? m_editSearch->text() : QString();
+}
+
+void WidgetModelTree::clearFilter()
+{
+    this->setFilterText(QString());
+}
+
+void WidgetModelTree::locateNode(const DocumentTreeNode& node)
+{
+    QTreeWidgetItem* item = this->findTreeItem(node);
+    if (!item)
+        return;
+
+    if (item->isHidden() || !this->filterText().trimmed().isEmpty()) {
+        if (item->isHidden())
+            this->clearFilter();
+    }
+
+    for (QTreeWidgetItem* parent = item->parent(); parent != nullptr; parent = parent->parent())
+        parent->setExpanded(true);
+
+    {
+        this->connectTreeWidgetDocumentSelectionChanged(false);
+        auto _ = gsl::finally([this] { this->connectTreeWidgetDocumentSelectionChanged(true); });
+        m_ui->treeWidget_Model->clearSelection();
+        item->setSelected(true);
+        m_ui->treeWidget_Model->setCurrentItem(item);
+    }
+
+    if (m_guiApp && m_guiApp->selectionModel()) {
+        const ApplicationItem appItem(node);
+        const auto selected = m_guiApp->selectionModel()->selectedItems();
+        if (selected.size() != 1 || !(selected.front() == appItem)) {
+            m_guiApp->selectionModel()->clear();
+            m_guiApp->selectionModel()->add(appItem);
+        }
+    }
+
+    m_ui->treeWidget_Model->scrollToItem(item, QAbstractItemView::PositionAtCenter);
 }
 
 void WidgetModelTree::registerGuiApplication(GuiApplication* guiApp)
@@ -199,20 +279,34 @@ void WidgetModelTree::registerGuiApplication(GuiApplication* guiApp)
     if (m_guiApp == guiApp)
         return;
 
-    m_guiApp = guiApp;
-    auto app = guiApp->application();
-    app->signalDocumentAdded.connectSlot(&WidgetModelTree::onDocumentAdded, this);
-    app->signalDocumentAboutToClose.connectSlot(&WidgetModelTree::onDocumentAboutToClose, this);
-    app->signalDocumentNameChanged.connectSlot(&WidgetModelTree::onDocumentNameChanged, this);
-    app->signalDocumentEntityAdded.connectSlot(&WidgetModelTree::onDocumentEntityAdded, this);
-    app->signalDocumentEntityAboutToBeDestroyed.connectSlot(&WidgetModelTree::onDocumentEntityAboutToBeDestroyed, this);
+    for (SignalConnectionHandle& conn : m_vecSignalConn)
+        conn.disconnect();
+    m_vecSignalConn.clear();
+    this->connectTreeWidgetDocumentSelectionChanged(false);
 
-    m_guiApp->selectionModel()->signalChanged.connectSlot(&WidgetModelTree::onApplicationItemSelectionModelChanged, this);
-    m_guiApp->signalGuiDocumentAdded.connectSlot([=](GuiDocument* guiDoc) {
-        guiDoc->signalNodesVisibilityChanged.connectSlot([=](const GuiDocument::MapVisibilityByTreeNodeId& mapNodeId) {
-            this->onNodesVisibilityChanged(guiDoc, mapNodeId);
-        });
-    });
+    m_guiApp = guiApp;
+    if (!m_guiApp)
+        return;
+
+    auto app = m_guiApp->application();
+    m_vecSignalConn.push_back(app->signalDocumentAdded.connectSlot(&WidgetModelTree::onDocumentAdded, this));
+    m_vecSignalConn.push_back(app->signalDocumentAboutToClose.connectSlot(&WidgetModelTree::onDocumentAboutToClose, this));
+    m_vecSignalConn.push_back(app->signalDocumentNameChanged.connectSlot(&WidgetModelTree::onDocumentNameChanged, this));
+    m_vecSignalConn.push_back(app->signalDocumentEntityAdded.connectSlot(&WidgetModelTree::onDocumentEntityAdded, this));
+    m_vecSignalConn.push_back(app->signalDocumentEntityAboutToBeDestroyed.connectSlot(&WidgetModelTree::onDocumentEntityAboutToBeDestroyed, this));
+
+    m_vecSignalConn.push_back(
+        m_guiApp->selectionModel()->signalChanged.connectSlot(&WidgetModelTree::onApplicationItemSelectionModelChanged, this)
+    );
+    m_vecSignalConn.push_back(
+        m_guiApp->signalGuiDocumentAdded.connectSlot([this](GuiDocument* guiDoc) {
+            m_vecSignalConn.push_back(
+                guiDoc->signalNodesVisibilityChanged.connectSlot([this, guiDoc](const GuiDocument::MapVisibilityByTreeNodeId& mapNodeId) {
+                    this->onNodesVisibilityChanged(guiDoc, mapNodeId);
+                })
+            );
+        })
+    );
 
     this->connectTreeWidgetDocumentSelectionChanged(true);
 }
@@ -285,6 +379,9 @@ void WidgetModelTree::onDocumentNameChanged(const DocumentPtr& doc, const std::s
     QTreeWidgetItem* treeItem = this->findTreeItem(doc);
     if (treeItem)
         this->findSupportBuilder(doc)->refreshTextTreeItem(doc, treeItem);
+
+    if (!this->filterText().isEmpty())
+        this->applyFilter(this->filterText());
 }
 
 QTreeWidgetItem* WidgetModelTree::loadDocumentEntity(const DocumentTreeNode& node)
@@ -348,6 +445,44 @@ void WidgetModelTree::onDocumentEntityAdded(const DocumentPtr& doc, TreeNodeId e
         treeDoc->addChild(treeDocEntity);
         treeDoc->setExpanded(true);
     }
+
+    if (!this->filterText().isEmpty())
+        this->applyFilter(this->filterText());
+}
+
+void WidgetModelTree::applyFilter(const QString& text)
+{
+    const QString needle = text.trimmed();
+    if (needle.isEmpty()) {
+        for (QTreeWidgetItemIterator it(m_ui->treeWidget_Model); *it; ++it)
+            (*it)->setHidden(false);
+        return;
+    }
+
+    const int topCount = m_ui->treeWidget_Model->topLevelItemCount();
+    for (int i = 0; i < topCount; ++i)
+        this->applyFilterRecursive(m_ui->treeWidget_Model->topLevelItem(i), needle);
+}
+
+bool WidgetModelTree::applyFilterRecursive(QTreeWidgetItem* item, const QString& needle)
+{
+    if (!item)
+        return false;
+
+    const bool selfMatches = item->text(0).contains(needle, Qt::CaseInsensitive);
+    bool anyChildMatches = false;
+    const int childCount = item->childCount();
+    for (int i = 0; i < childCount; ++i) {
+        if (this->applyFilterRecursive(item->child(i), needle))
+            anyChildMatches = true;
+    }
+
+    const bool visible = selfMatches || anyChildMatches;
+    item->setHidden(!visible);
+    if (anyChildMatches)
+        item->setExpanded(true);
+
+    return visible;
 }
 
 void WidgetModelTree::onDocumentEntityAboutToBeDestroyed(const DocumentPtr& doc, TreeNodeId entityId)

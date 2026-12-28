@@ -8,6 +8,7 @@
 #include "../base/property_builtins.h"
 #include "../base/property_enumeration.h"
 #include "../base/unit_system.h"
+#include "../qtcommon/filepath_conv.h"
 #include "../qtcommon/qstring_conv.h"
 #include "../qtcommon/qtcore_utils.h"
 #include "app_module.h"
@@ -15,10 +16,12 @@
 #include "qtgui_utils.h"
 #include "qtwidgets_utils.h"
 
+#include <QtCore/QFileInfo>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QColorDialog>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QLineEdit>
@@ -151,6 +154,61 @@ struct PropertyStringEditor : public InterfacePropertyEditor, public QLineEdit {
     }
 
     PropertyString* m_property;
+};
+
+struct PropertyFilePathEditor : public InterfacePropertyEditor, public QWidget {
+    PropertyFilePathEditor(PropertyFilePath* property, QWidget* parentWidget)
+        : QWidget(parentWidget), m_property(property)
+    {
+        auto frameLayout = new QHBoxLayout(this);
+        frameLayout->setContentsMargins(0, 0, 0, 0);
+        frameLayout->setSpacing(2);
+
+        m_lineEdit = new QLineEdit(this);
+        m_lineEdit->setClearButtonEnabled(true);
+
+        auto btnBrowse = new QToolButton(this);
+        btnBrowse->setText(QStringLiteral("..."));
+        btnBrowse->setToolTip(PropertyEditorI18N::tr("Browse file ..."));
+
+        QObject::connect(m_lineEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
+            const FilePath fp = filepathFrom(text);
+            if (m_property->value() != fp)
+                m_property->setValue(fp);
+        });
+        QObject::connect(m_lineEdit, &QLineEdit::editingFinished, this, [this] {
+            const FilePath fp = filepathFrom(m_lineEdit->text().trimmed());
+            if (m_property->value() != fp)
+                m_property->setValue(fp);
+        });
+        QObject::connect(btnBrowse, &QAbstractButton::clicked, this, [this] {
+            const QString currentPath = filepathTo<QString>(m_property->value());
+            const QString initialDir =
+                !currentPath.isEmpty() ? QFileInfo(currentPath).absolutePath() : QString();
+            const QString filter = PropertyEditorI18N::tr("Executable files (*.exe);;All files (*.*)");
+            const QString chosen = QFileDialog::getOpenFileName(
+                this,
+                PropertyEditorI18N::tr("Select File"),
+                initialDir,
+                filter
+            );
+            if (!chosen.isEmpty()) {
+                m_property->setValue(filepathFrom(chosen));
+                this->syncWithProperty();
+            }
+        });
+
+        frameLayout->addWidget(m_lineEdit, 1);
+        frameLayout->addWidget(btnBrowse);
+    }
+
+    void syncWithProperty() override {
+        [[maybe_unused]] QSignalBlocker sigBlocker(m_lineEdit);
+        m_lineEdit->setText(filepathTo<QString>(m_property->value()));
+    }
+
+    PropertyFilePath* m_property;
+    QLineEdit* m_lineEdit = nullptr;
 };
 
 struct PropertyEnumerationEditor : public InterfacePropertyEditor, public QComboBox {
@@ -351,6 +409,7 @@ DefaultPropertyEditorFactory::DefaultPropertyEditorFactory()
     this->registerPropertyEditor<PropertyDouble, PropertyDoubleEditor>();
     this->registerPropertyEditor<PropertyCheckState, PropertyCheckStateEditor>();
     this->registerPropertyEditor<PropertyString, PropertyStringEditor>();
+    this->registerPropertyEditor<PropertyFilePath, PropertyFilePathEditor>();
     this->registerPropertyEditor<PropertyOccColor, PropertyOccColorEditor>();
     this->registerPropertyEditor<PropertyOccPnt, Property3dCoordsEditor<PropertyOccPnt>>();
     this->registerPropertyEditor<PropertyOccVec, Property3dCoordsEditor<PropertyOccVec>>();

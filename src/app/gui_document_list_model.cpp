@@ -21,9 +21,16 @@ GuiDocumentListModel::GuiDocumentListModel(const GuiApplication* guiApp, QObject
         this->appendGuiDocument(doc);
 
     auto app = guiApp->application();
-    app->signalDocumentNameChanged.connectSlot(&GuiDocumentListModel::onDocumentNameChanged, this);
-    guiApp->signalGuiDocumentAdded.connectSlot(&GuiDocumentListModel::appendGuiDocument, this);
-    guiApp->signalGuiDocumentErased.connectSlot(&GuiDocumentListModel::removeGuiDocument, this);
+    m_connDocNameChanged = app->signalDocumentNameChanged.connectSlot(&GuiDocumentListModel::onDocumentNameChanged, this);
+    m_connGuiDocAdded = guiApp->signalGuiDocumentAdded.connectSlot(&GuiDocumentListModel::appendGuiDocument, this);
+    m_connGuiDocErased = guiApp->signalGuiDocumentErased.connectSlot(&GuiDocumentListModel::removeGuiDocument, this);
+}
+
+GuiDocumentListModel::~GuiDocumentListModel()
+{
+    m_connDocNameChanged.disconnect();
+    m_connGuiDocAdded.disconnect();
+    m_connGuiDocErased.disconnect();
 }
 
 QVariant GuiDocumentListModel::data(const QModelIndex& index, int role) const

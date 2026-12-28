@@ -4,9 +4,13 @@
 ****************************************************************************/
 
 #include "v3d_view_controller.h"
+#include "../base/math_const.h"
 #include "../base/unit_system.h"
 
+#include <Aspect_Window.hxx>
 #include <V3d_View.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Trsf.hxx>
 #include <algorithm>
 #include <cmath>
 
@@ -19,6 +23,9 @@ V3dViewController::V3dViewController(const OccHandle<V3d_View>& view)
 
 void V3dViewController::zoomIn()
 {
+    if (m_view.IsNull())
+        return;
+
     m_view->SetScale(m_view->Scale() * 1.1); // +10%
     this->redrawView();
     this->signalViewScaled.send();
@@ -26,7 +33,38 @@ void V3dViewController::zoomIn()
 
 void V3dViewController::zoomOut()
 {
+    if (m_view.IsNull())
+        return;
+
     m_view->SetScale(m_view->Scale() / 1.1); // -10%
+    this->redrawView();
+    this->signalViewScaled.send();
+}
+
+void V3dViewController::zoomInAt(const Position& physPos)
+{
+    if (!m_zoomToCursor || m_view.IsNull() || !m_view->IfWindow()) {
+        this->zoomIn();
+        return;
+    }
+
+    constexpr int dX = 24;
+    m_view->StartZoomAtPoint(physPos.x, physPos.y);
+    m_view->ZoomAtPoint(physPos.x, physPos.y, physPos.x + dX, physPos.y);
+    this->redrawView();
+    this->signalViewScaled.send();
+}
+
+void V3dViewController::zoomOutAt(const Position& physPos)
+{
+    if (!m_zoomToCursor || m_view.IsNull() || !m_view->IfWindow()) {
+        this->zoomOut();
+        return;
+    }
+
+    constexpr int dX = -24;
+    m_view->StartZoomAtPoint(physPos.x, physPos.y);
+    m_view->ZoomAtPoint(physPos.x, physPos.y, physPos.x + dX, physPos.y);
     this->redrawView();
     this->signalViewScaled.send();
 }
@@ -35,6 +73,40 @@ void V3dViewController::turn(V3d_TypeOfAxe axis, QuantityAngle angle)
 {
     m_view->Turn(axis, UnitSystem::radians(angle), true/*start*/);
     this->redrawView();
+}
+
+void V3dViewController::setRotationPivot(const gp_Pnt& pivot)
+{
+    m_rotationPivot = pivot;
+}
+
+void V3dViewController::clearRotationPivot()
+{
+    m_rotationPivot.reset();
+}
+
+void V3dViewController::applyRotationDelta(double dx, double dy)
+{
+    if (m_view.IsNull() || !m_view->IfWindow())
+        return;
+
+    const OccHandle<Graphic3d_Camera>& cam = m_view->Camera();
+    if (cam.IsNull())
+        return;
+
+    const gp_Pnt pivot = m_rotationPivot ? *m_rotationPivot : cam->Center();
+    this->orbitAroundPoint(pivot, dx, dy);
+    this->redrawView();
+}
+
+void V3dViewController::setRotationDamping(double damping)
+{
+    if (std::isnan(damping)) {
+        m_rotationDamping = 0.0;
+        return;
+    }
+
+    m_rotationDamping = std::clamp(damping, 0.0, 0.95);
 }
 
 void V3dViewController::startDynamicAction(DynamicAction dynAction)
@@ -79,15 +151,29 @@ bool V3dViewController::isWindowZoomingStarted() const
 
 void V3dViewController::rotation(const Position& currPos)
 {
+    if (m_view.IsNull() || !m_view->IfWindow())
+        return;
+
     if (this->currentDynamicAction() != DynamicAction::Rotation)
         this->stopDynamicAction();
 
     if (!this->isRotationStarted()) {
         this->startDynamicAction(DynamicAction::Rotation);
-        m_view->StartRotation(currPos.x, currPos.y);
+        if (m_rotationPivot)
+            m_prevRotationPos = currPos;
+        else
+            m_view->StartRotation(currPos.x, currPos.y);
     }
     else {
-        m_view->Rotation(currPos.x, currPos.y);
+        if (m_rotationPivot) {
+            const double dx = static_cast<double>(currPos.x - m_prevRotationPos.x);
+            const double dy = static_cast<double>(currPos.y - m_prevRotationPos.y);
+            m_prevRotationPos = currPos;
+            this->orbitAroundPoint(*m_rotationPivot, dx, dy);
+        }
+        else {
+            m_view->Rotation(currPos.x, currPos.y);
+        }
         this->redrawView();
     }
 }
@@ -194,6 +280,50 @@ void V3dViewController::restoreCamera()
 void V3dViewController::redrawView()
 {
     m_view->Redraw();
+}
+
+void V3dViewController::orbitAroundPoint(const gp_Pnt& pivot, double dx, double dy)
+{
+    if (dx == 0. && dy == 0.)
+        return;
+
+    if (m_view.IsNull() || !m_view->IfWindow())
+        return;
+
+    const OccHandle<Graphic3d_Camera>& cam = m_view->Camera();
+    if (cam.IsNull())
+        return;
+
+    int viewW = 800;
+    int viewH = 600;
+    if (!m_view->Window().IsNull())
+        m_view->Window()->Size(viewW, viewH);
+
+    const double w = viewW > 0 ? static_cast<double>(viewW) : 800.0;
+    const double h = viewH > 0 ? static_cast<double>(viewH) : 600.0;
+
+    const gp_Dir up = cam->OrthogonalizedUp();
+    const gp_Dir dir = cam->Direction();
+    const gp_Vec rightVec = gp_Vec(dir).Crossed(gp_Vec(up));
+    if (rightVec.SquareMagnitude() <= gp::Resolution())
+        return;
+
+    const gp_Dir screenRight(rightVec);
+    const double ayYaw = -dx * (2.0 * MathConst::pi / w);
+    const double axPitch = -dy * (2.0 * MathConst::pi / h);
+
+    gp_Trsf trsfYaw;
+    trsfYaw.SetRotation(gp_Ax1(pivot, up), ayYaw);
+    gp_Trsf trsfPitch;
+    trsfPitch.SetRotation(gp_Ax1(pivot, screenRight), axPitch);
+    const gp_Trsf trsf = trsfYaw * trsfPitch;
+
+    const gp_Pnt newEye = cam->Eye().Transformed(trsf);
+    const gp_Pnt newCenter = cam->Center().Transformed(trsf);
+    const gp_Dir newUp = up.Transformed(trsf);
+    cam->SetEyeAndCenter(newEye, newCenter);
+    cam->SetUp(newUp);
+    cam->OrthogonalizeUp();
 }
 
 V3dViewController::DynamicAction V3dViewController::currentDynamicAction() const

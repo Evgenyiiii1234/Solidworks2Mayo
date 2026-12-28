@@ -34,6 +34,17 @@ enum class ActionOnDocumentFileChange {
     ReloadSilently
 };
 
+enum class ScreenshotBackground {
+    White,
+    Transparent
+};
+
+enum class ShortcutPreset {
+    Solidworks2Mayo,
+    StandardSolidWorks,
+    Custom
+};
+
 // Provides a container of all the application properties(settings)
 // Properties are structured into predefined Settings groups/sections
 class AppModuleProperties : public PropertyGroup {
@@ -58,6 +69,8 @@ public:
     const Settings::GroupIndex groupId_graphics;
     const Settings::GroupIndex groupId_import;
     const Settings::GroupIndex groupId_export;
+    const Settings::GroupIndex groupId_shortcuts;
+    const Settings::GroupIndex groupId_externalTools;
 
     // System
     PropertyInt unitSystemDecimals{ this, textId("decimalCount") };
@@ -83,6 +96,10 @@ public:
     PropertyBool defaultShowOriginTrihedron{ this, textId("defaultShowOriginTrihedron") };
     PropertyDouble instantZoomFactor{ this, textId("instantZoomFactor") };
     PropertyAngle turnViewAngleIncrement{ this, textId("turnViewAngleIncrement") };
+    PropertyBool invertWheelZoom{ this, textId("invertWheelZoom") };
+    PropertyBool zoomToCursor{ this, textId("zoomToCursor") };
+    PropertyDouble rotationDamping{ this, textId("rotationDamping") };
+    PropertyEnum<ScreenshotBackground> screenshotBackground{ this, textId("screenshotBackground") };
     // -- Graphics/ClipPlanes
     PropertyBool clipPlanesCappingOn{ this, textId("cappingOn") };
     PropertyBool clipPlanesCappingHatchOn{ this, textId("cappingHatchOn") };
@@ -94,6 +111,22 @@ public:
     PropertyBool meshDefaultsShowNodes{ this, textId("showNodesOn") };
     // Import
     PropertyBool autoExpandCompoundToAssembly{ this, textId("autoExpandCompoundToAssembly") };
+    // Shortcuts
+    PropertyEnum<ShortcutPreset> shortcutPreset{ this, textId("shortcutPreset") };
+    PropertyString shortcutMeasure{ this, textId("shortcutMeasure") };
+    PropertyString shortcutToggleVisibility{ this, textId("shortcutToggleVisibility") };
+    PropertyString shortcutShowAllHidden{ this, textId("shortcutShowAllHidden") };
+    PropertyString shortcutDisplayShadedWithEdges{ this, textId("shortcutDisplayShadedWithEdges") };
+    PropertyString shortcutDisplayWireframe{ this, textId("shortcutDisplayWireframe") };
+    PropertyString shortcutToggleSection{ this, textId("shortcutToggleSection") };
+    PropertyString shortcutNormalTo{ this, textId("shortcutNormalTo") };
+    PropertyString shortcutFitAll{ this, textId("shortcutFitAll") };
+    PropertyString shortcutCopyScreenshot{ this, textId("shortcutCopyScreenshot") };
+    // External Tools
+    PropertyFilePath solidWorksExePath{ this, textId("solidWorksExePath") };
+    PropertyFilePath bambuStudioExePath{ this, textId("bambuStudioExePath") };
+
+    void applyShortcutPreset(ShortcutPreset preset);
 
 protected:
     // -- from PropertyGroup
@@ -102,6 +135,7 @@ protected:
 private:
     friend class AppModule;
     Settings* m_settings = nullptr;
+    bool m_updatingShortcuts = false;
     std::vector<std::unique_ptr<PropertyGroup>> m_vecPtrPropertyGroup;
     std::unordered_map<IO::Format, PropertyGroup*> m_mapFormatReaderParameters;
     std::unordered_map<IO::Format, PropertyGroup*> m_mapFormatWriterParameters;

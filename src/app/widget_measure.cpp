@@ -14,7 +14,10 @@
 #include "../qtcommon/qstring_conv.h"
 
 #include <QtCore/QtDebug>
+#include <QtGui/QClipboard>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QTextDocumentFragment>
+#include <QtWidgets/QApplication>
 
 namespace Mayo {
 
@@ -89,6 +92,10 @@ WidgetMeasure::WidgetMeasure(GuiDocument* guiDoc, QWidget* parent)
     QObject::connect(
         m_ui->combo_VolumeUnit, qOverload<int>(&QComboBox::currentIndexChanged),
         this, &WidgetMeasure::onMeasureUnitsChanged
+    );
+    QObject::connect(
+        m_ui->btn_Copy, &QPushButton::clicked,
+        this, &WidgetMeasure::copyResultsToClipboard
     );
 
     this->onMeasureTypeChanged(m_ui->combo_MeasureType->currentIndex());
@@ -451,7 +458,47 @@ void WidgetMeasure::updateMessagePanel()
         }
     }
 
+    m_ui->btn_Copy->setEnabled(!m_vecMeasureDisplay.empty());
     emit this->sizeAdjustmentRequested();
+}
+
+QString WidgetMeasure::copyableText() const
+{
+    if (m_vecMeasureDisplay.empty())
+        return {};
+
+    QStringList lines;
+    lines.reserve(static_cast<int>(m_vecMeasureDisplay.size()) + 1);
+    for (const IMeasureDisplayPtr& measure : m_vecMeasureDisplay) {
+        const QString plain = QTextDocumentFragment::fromHtml(to_QString(measure->text())).toPlainText().trimmed();
+        if (!plain.isEmpty())
+            lines.push_back(plain);
+    }
+
+    if (m_vecMeasureDisplay.size() > 1) {
+        auto sumMeasure = BaseMeasureDisplay::createEmptySum(this->currentMeasureType());
+        if (sumMeasure && sumMeasure->isSumSupported()) {
+            for (const IMeasureDisplayPtr& measure : m_vecMeasureDisplay)
+                sumMeasure->sumAdd(*measure);
+
+            sumMeasure->update(this->currentMeasureDisplayConfig());
+            const QString sumPlain = QTextDocumentFragment::fromHtml(to_QString(sumMeasure->text())).toPlainText().trimmed();
+            if (!sumPlain.isEmpty())
+                lines.push_back(sumPlain);
+        }
+    }
+
+    return lines.join(QLatin1Char('\n'));
+}
+
+void WidgetMeasure::copyResultsToClipboard()
+{
+    const QString text = this->copyableText();
+    if (text.isEmpty())
+        return;
+
+    if (QClipboard* clipboard = QApplication::clipboard())
+        clipboard->setText(text);
 }
 
 void WidgetMeasure::eraseMeasureDisplay(const IMeasureDisplay* measure)

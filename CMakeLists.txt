@@ -13,7 +13,7 @@ set(Mayo_Version ${Mayo_VersionMajor}.${Mayo_VersionMinor}.${Mayo_VersionPatch})
 project(
     mayo
     VERSION ${Mayo_Version}
-    DESCRIPTION "Mayo - Opensource 3D CAD viewer and converter"
+    DESCRIPTION "Solidworks2Mayo - SolidWorks-aligned opensource 3D CAD viewer and converter (based on Mayo)"
     LANGUAGES CXX
 )
 
@@ -21,6 +21,7 @@ set(Mayo_CompanyName "Fougue SAS")
 set(Mayo_Copyright "Copyright (c) 2016, ${Mayo_CompanyName}")
 set(MayoApp_Description  ${PROJECT_DESCRIPTION})
 set(MayoConv_Description "MayoConv - Opensource 3D CAD converter(CLI)")
+set(Solidworks2Mayo_IssuesUrl "https://github.com/Solidworks2Mayo/Solidworks2Mayo/issues" CACHE STRING "Issue tracker URL for Report Bug action")
 
 set(CMAKE_EXECUTE_PROCESS_COMMAND_ECHO STDOUT)
 
@@ -142,6 +143,7 @@ set(
     Mayo_CompileDefinitions
     QT_DISABLE_DEPRECATED_BEFORE=0x050F00
     QT_IMPLICIT_QFILEINFO_CONSTRUCTION
+    SOLIDWORKS2MAYO_ISSUES_URL="${Solidworks2Mayo_IssuesUrl}"
 )
 set(Mayo_CompileOptions)
 
@@ -715,12 +717,16 @@ if(Mayo_BuildTests)
 
     file(GLOB MayoTests_HeaderFiles ${PROJECT_SOURCE_DIR}/tests/*.h)
     file(GLOB MayoTests_SourceFiles ${PROJECT_SOURCE_DIR}/tests/*.cpp)
+    list(FILTER MayoTests_HeaderFiles EXCLUDE REGEX "test_app_widgets.*\\.h$")
+    list(FILTER MayoTests_SourceFiles EXCLUDE REGEX "test_app_widgets.*\\.cpp$")
     add_executable(
         test-mayo
         ${MayoTests_HeaderFiles}
         ${MayoTests_SourceFiles}
         # src/measure
+        ${PROJECT_SOURCE_DIR}/src/measure/interference_detector.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_display.cpp
+        ${PROJECT_SOURCE_DIR}/src/measure/measure_mass_properties.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_tool.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_tool_brep.cpp
         # src/app
@@ -728,6 +734,7 @@ if(Mayo_BuildTests)
         ${PROJECT_SOURCE_DIR}/src/app/app_module_properties.cpp
         ${PROJECT_SOURCE_DIR}/src/app/app_ui_state.cpp
         ${PROJECT_SOURCE_DIR}/src/app/document_files_watcher.cpp
+        ${PROJECT_SOURCE_DIR}/src/app/external_tools_detect.cpp
         ${PROJECT_SOURCE_DIR}/src/app/qstring_utils.cpp
         ${PROJECT_SOURCE_DIR}/src/app/qtgui_utils.cpp
         ${PROJECT_SOURCE_DIR}/src/app/recent_files.cpp
@@ -757,6 +764,47 @@ if(Mayo_BuildTests)
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/tests/outputs)
 
     add_test(NAME test-mayo COMMAND test-mayo)
+
+    if(Mayo_BuildApp)
+        set(MayoWidgetTests_AppSourceFiles ${MayoApp_SourceFiles})
+        list(
+            REMOVE_ITEM MayoWidgetTests_AppSourceFiles
+            ${PROJECT_SOURCE_DIR}/src/app/main.cpp
+            ${CMAKE_BINARY_DIR}/version_MayoApp.rc
+        )
+        add_executable(
+            test-mayo-widgets
+            ${MayoApp_HeaderFiles}
+            ${MayoWidgetTests_AppSourceFiles}
+            ${MayoApp_QtUiFiles}
+            ${PROJECT_SOURCE_DIR}/tests/test_app_widgets.h
+            ${PROJECT_SOURCE_DIR}/tests/test_app_widgets.cpp
+            i18n/mayo.qrc
+            i18n/qt${QT_VERSION_MAJOR}base.qrc
+            images/mayo.qrc
+        )
+
+        target_compile_definitions(
+            test-mayo-widgets PRIVATE
+            ${Mayo_CompileDefinitions}
+            MAYO_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+        )
+        target_compile_options(test-mayo-widgets PRIVATE ${Mayo_CompileOptions})
+        target_link_libraries(
+            test-mayo-widgets PRIVATE
+            ${MayoApp_LinkLibraries}
+            Qt${QT_VERSION_MAJOR}::Test
+        )
+        target_include_directories(test-mayo-widgets PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+
+        set_target_properties(
+            test-mayo-widgets PROPERTIES
+                WIN32_EXECUTABLE FALSE
+                AUTOMOC ON  AUTOUIC ON  AUTORCC ON
+        )
+
+        add_test(NAME test-mayo-widgets COMMAND test-mayo-widgets)
+    endif()
 endif()
 
 ##########

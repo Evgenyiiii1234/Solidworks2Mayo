@@ -12,6 +12,7 @@
 #include "../qtcommon/filepath_conv.h"
 #include "../qtcommon/qstring_conv.h"
 #include "app_module.h"
+#include "external_tools.h"
 #include "recent_files.h"
 #include "theme.h"
 
@@ -215,8 +216,11 @@ void FileCommandTools::openDocument(IAppContext* context, const FilePath& filePa
     FileCommandTools::openDocumentsFromList(context, gsl::span<const FilePath>(&filePath, 1));
 }
 
-void FileCommandTools::importInDocument(
-        IAppContext* context, const DocumentPtr& targetDoc, gsl::span<const FilePath> listFilePaths
+TaskId FileCommandTools::importInDocumentWithTaskId(
+        IAppContext* context,
+        const DocumentPtr& targetDoc,
+        gsl::span<const FilePath> listFilePaths,
+        const std::function<void(TaskId)>& beforeRun
     )
 {
     // WARNING
@@ -263,7 +267,29 @@ void FileCommandTools::importInDocument(
             filepathTo<QString>(listFilePaths.front().stem())
         ;
     context->taskMgr()->setTitle(taskId, to_stdString(taskTitle));
+    if (beforeRun)
+        beforeRun(taskId);
     context->taskMgr()->run(taskId);
+    return taskId;
+}
+
+TaskId FileCommandTools::importInDocumentWithTaskId(
+        IAppContext* context,
+        const DocumentPtr& targetDoc,
+        const FilePath& filePath,
+        const std::function<void(TaskId)>& beforeRun
+    )
+{
+    return FileCommandTools::importInDocumentWithTaskId(
+        context, targetDoc, gsl::span<const FilePath>(&filePath, 1), beforeRun
+    );
+}
+
+void FileCommandTools::importInDocument(
+        IAppContext* context, const DocumentPtr& targetDoc, gsl::span<const FilePath> listFilePaths
+    )
+{
+    FileCommandTools::importInDocumentWithTaskId(context, targetDoc, listFilePaths);
 }
 
 void FileCommandTools::importInDocument(
@@ -474,6 +500,48 @@ bool CommandExportSelectedApplicationItems::getEnabledStatus() const
             && this->context()->currentPage() == IAppContext::Page::Documents;
 }
 
+CommandExportPartStep::CommandExportPartStep(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Export Part as STEP..."));
+    action->setToolTip(Command::tr("Export selected part or assembly as STEP"));
+    action->setIcon(mayoTheme()->icon(Theme::Icon::Export));
+}
+
+void CommandExportPartStep::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        ExternalTools::exportSelectedPartsStep(this->context(), guiDoc);
+}
+
+bool CommandExportPartStep::getEnabledStatus() const
+{
+    return this->app()->documentCount() != 0
+            && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
+CommandExportPartStl::CommandExportPartStl(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Export Part as STL (High Precision)..."));
+    action->setToolTip(Command::tr("Export selected part or assembly as high-precision binary STL"));
+    action->setIcon(mayoTheme()->icon(Theme::Icon::Export));
+}
+
+void CommandExportPartStl::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        ExternalTools::exportSelectedPartsHighPrecisionStl(this->context(), guiDoc);
+}
+
+bool CommandExportPartStl::getEnabledStatus() const
+{
+    return this->app()->documentCount() != 0
+            && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
 CommandCloseCurrentDocument::CommandCloseCurrentDocument(IAppContext* context)
     : Command(context)
 {
@@ -487,12 +555,17 @@ CommandCloseCurrentDocument::CommandCloseCurrentDocument(IAppContext* context)
         context, &IAppContext::currentDocumentChanged,
         this, &CommandCloseCurrentDocument::updateActionText
     );
-    this->app()->signalDocumentNameChanged.connectSlot([=](const DocumentPtr& doc) {
+    m_connDocNameChanged = this->app()->signalDocumentNameChanged.connectSlot([=](const DocumentPtr& doc) {
         if (this->currentDocument() == doc->identifier())
             this->updateActionText(this->currentDocument());
     });
 
     this->updateActionText(-1);
+}
+
+CommandCloseCurrentDocument::~CommandCloseCurrentDocument()
+{
+    m_connDocNameChanged.disconnect();
 }
 
 void CommandCloseCurrentDocument::execute()
@@ -547,12 +620,17 @@ CommandCloseAllDocumentsExceptCurrent::CommandCloseAllDocumentsExceptCurrent(IAp
         context, &IAppContext::currentDocumentChanged,
         this, &CommandCloseAllDocumentsExceptCurrent::updateActionText
     );
-    this->app()->signalDocumentNameChanged.connectSlot([=](const DocumentPtr& doc) {
+    m_connDocNameChanged = this->app()->signalDocumentNameChanged.connectSlot([=](const DocumentPtr& doc) {
         if (this->currentDocument() == doc->identifier())
             this->updateActionText(this->currentDocument());
     });
 
     this->updateActionText(-1);
+}
+
+CommandCloseAllDocumentsExceptCurrent::~CommandCloseAllDocumentsExceptCurrent()
+{
+    m_connDocNameChanged.disconnect();
 }
 
 void CommandCloseAllDocumentsExceptCurrent::execute()

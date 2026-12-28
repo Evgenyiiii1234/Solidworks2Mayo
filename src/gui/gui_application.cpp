@@ -41,6 +41,8 @@ struct GuiApplication::Private {
     ApplicationPtr m_app;
     std::vector<GuiDocument*> m_vecGuiDocument;
     std::vector<GraphicsObjectDriverPtr> m_vecGfxObjectDriver;
+    SignalConnectionHandle m_connDocumentAdded;
+    SignalConnectionHandle m_connDocumentClosed;
     SignalConnectionHandle m_connApplicationItemSelectionChanged;
     ApplicationItemSelectionModel m_selectionModel;
     bool m_automaticDocumentMapping = true;
@@ -52,13 +54,17 @@ GuiApplication::GuiApplication(const ApplicationPtr& app)
     d->m_backPtr = this;
     d->m_app = app;
 
-    app->signalDocumentAdded.connectSlot(&GuiApplication::onDocumentAdded, this);
-    app->signalDocumentClosed.connectSlot(&GuiApplication::onDocumentClosed, this);
+    d->m_connDocumentAdded = app->signalDocumentAdded.connectSlot(&GuiApplication::onDocumentAdded, this);
+    d->m_connDocumentClosed = app->signalDocumentClosed.connectSlot(&GuiApplication::onDocumentClosed, this);
     this->connectApplicationItemSelectionChanged(true);
 }
 
 GuiApplication::~GuiApplication()
 {
+    d->m_connDocumentAdded.disconnect();
+    d->m_connDocumentClosed.disconnect();
+    d->m_connApplicationItemSelectionChanged.disconnect();
+
     for (GuiDocument* guiDoc : d->m_vecGuiDocument)
         delete guiDoc;
 

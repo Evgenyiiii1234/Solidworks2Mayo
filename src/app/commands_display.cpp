@@ -7,12 +7,16 @@
 
 #include "../base/application.h"
 #include "../base/cpp_utils.h"
+#include "../graphics/graphics_mesh_object_driver.h"
+#include "../graphics/graphics_shape_object_driver.h"
 #include "../gui/gui_application.h"
 #include "../gui/gui_document.h"
 #include "../gui/v3d_view_controller.h"
 #include "../qtcommon/qstring_conv.h"
 #include "app_module.h"
 #include "theme.h"
+#include "widget_gui_document.h"
+#include "widget_main_control.h"
 
 #include <V3d_View.hxx>
 #include <QtCore/QSignalBlocker>
@@ -117,6 +121,53 @@ void CommandChangeDisplayMode::execute()
     // execute() is unused but required by the Command interface
 }
 
+namespace {
+
+void applyDisplayModes(GuiDocument* guiDoc, int shapeMode, int meshMode)
+{
+    if (!guiDoc || !guiDoc->guiApplication())
+        return;
+
+    const auto spanDrivers = guiDoc->guiApplication()->graphicsObjectDrivers();
+    for (const GraphicsObjectDriverPtr& driver : spanDrivers) {
+        if (!GraphicsShapeObjectDriverPtr::DownCast(driver).IsNull())
+            guiDoc->setActiveDisplayMode(driver, shapeMode);
+        else if (!GraphicsMeshObjectDriverPtr::DownCast(driver).IsNull())
+            guiDoc->setActiveDisplayMode(driver, meshMode);
+    }
+
+    guiDoc->graphicsView().redraw();
+}
+
+WidgetGuiDocument* findCurrentWidgetGuiDocument(const IAppContext* context)
+{
+    if (!context)
+        return nullptr;
+
+    auto* pageDocs = qobject_cast<WidgetMainControl*>(context->widgetPage(IAppContext::Page::Documents));
+    return pageDocs ? pageDocs->currentWidgetGuiDocument() : nullptr;
+}
+
+} // namespace
+
+void CommandChangeDisplayMode::applyShadedWithFaceBoundary(GuiDocument* guiDoc)
+{
+    applyDisplayModes(
+        guiDoc,
+        GraphicsShapeObjectDriver::DisplayMode_ShadedWithFaceBoundary,
+        GraphicsMeshObjectDriver::DisplayMode_Shaded
+    );
+}
+
+void CommandChangeDisplayMode::applyWireframe(GuiDocument* guiDoc)
+{
+    applyDisplayModes(
+        guiDoc,
+        GraphicsShapeObjectDriver::DisplayMode_Wireframe,
+        GraphicsMeshObjectDriver::DisplayMode_Wireframe
+    );
+}
+
 void CommandChangeDisplayMode::recreateMenuDisplayMode()
 {
     QMenu* menu = this->action()->menu();
@@ -179,12 +230,19 @@ CommandToggleOriginTrihedron::CommandToggleOriginTrihedron(IAppContext* context)
         context, &IAppContext::currentDocumentChanged,
         this, &CommandToggleOriginTrihedron::onCurrentDocumentChanged
     );
-    context->guiApp()->signalGuiDocumentOriginTrihedronVisibilityToggled.connectSlot(
-        [=](const GuiDocument* guiDoc, bool on) {
-            if (guiDoc->documentIdentifier() == context->currentDocument())
-                action->setChecked(on);
-        }
-    );
+    if (context && context->guiApp()) {
+        m_connOriginTrihedronToggled = context->guiApp()->signalGuiDocumentOriginTrihedronVisibilityToggled.connectSlot(
+            [=](const GuiDocument* guiDoc, bool on) {
+                if (guiDoc && guiDoc->documentIdentifier() == context->currentDocument())
+                    action->setChecked(on);
+            }
+        );
+    }
+}
+
+CommandToggleOriginTrihedron::~CommandToggleOriginTrihedron()
+{
+    m_connOriginTrihedronToggled.disconnect();
 }
 
 void CommandToggleOriginTrihedron::execute()
@@ -310,6 +368,238 @@ void CommandTurnViewClockWise::execute()
     auto ctrl = this->context()->v3dViewController(this->currentGuiDocument());
     if (ctrl)
         ctrl->turn(V3d_Z, increment);
+}
+
+CommandDisplayShadedWithFaceBoundary::CommandDisplayShadedWithFaceBoundary(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Shaded with face boundaries"));
+    action->setToolTip(Command::tr("Switch display mode to shaded with face boundaries"));
+}
+
+void CommandDisplayShadedWithFaceBoundary::execute()
+{
+    CommandChangeDisplayMode::applyShadedWithFaceBoundary(this->currentGuiDocument());
+}
+
+CommandDisplayWireframe::CommandDisplayWireframe(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Wireframe"));
+    action->setToolTip(Command::tr("Switch display mode to wireframe"));
+}
+
+void CommandDisplayWireframe::execute()
+{
+    CommandChangeDisplayMode::applyWireframe(this->currentGuiDocument());
+}
+
+CommandNormalTo::CommandNormalTo(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Normal to"));
+    action->setToolTip(Command::tr("Align view normal to selected face or nearest standard view"));
+}
+
+void CommandNormalTo::execute()
+{
+    if (WidgetGuiDocument* widgetDoc = findCurrentWidgetGuiDocument(this->context()))
+        widgetDoc->normalTo();
+}
+
+CommandToggleMeasure::CommandToggleMeasure(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Toggle measure"));
+    action->setToolTip(Command::tr("Show/hide measure panel"));
+}
+
+void CommandToggleMeasure::execute()
+{
+    if (WidgetGuiDocument* widgetDoc = findCurrentWidgetGuiDocument(this->context()))
+        widgetDoc->toggleMeasure();
+}
+
+CommandToggleSelectionVisibility::CommandToggleSelectionVisibility(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Show/hide selection"));
+    action->setToolTip(Command::tr("Toggle visibility of selected items"));
+}
+
+void CommandToggleSelectionVisibility::execute()
+{
+    if (WidgetGuiDocument* widgetDoc = findCurrentWidgetGuiDocument(this->context()))
+        widgetDoc->toggleSelectionVisibility();
+}
+
+CommandStandardView::CommandStandardView(
+    IAppContext* context,
+    V3d_TypeOfOrientation orientation,
+    Theme::Icon icon,
+    const QString& text,
+    const QKeySequence& shortcut
+)
+    : BaseCommandDisplay(context),
+      m_orientation(orientation)
+{
+    auto action = this->createAction();
+    action->setText(text);
+    action->setToolTip(Command::tr("Switch to %1 view (%2)").arg(text, shortcut.toString(QKeySequence::NativeText)));
+    action->setIcon(mayoTheme()->icon(icon));
+    action->setShortcut(shortcut);
+}
+
+void CommandStandardView::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        guiDoc->setViewCameraOrientation(m_orientation, GuiDocument::ViewOrientationFlag_FitAll);
+}
+
+CommandViewFront::CommandViewFront(IAppContext* context)
+    : CommandStandardView(context, V3d_Yneg, Theme::Icon::View3dFront, Command::tr("Front"), QKeySequence(Qt::CTRL | Qt::Key_1))
+{}
+
+CommandViewBack::CommandViewBack(IAppContext* context)
+    : CommandStandardView(context, V3d_Ypos, Theme::Icon::View3dBack, Command::tr("Back"), QKeySequence(Qt::CTRL | Qt::Key_2))
+{}
+
+CommandViewLeft::CommandViewLeft(IAppContext* context)
+    : CommandStandardView(context, V3d_Xneg, Theme::Icon::View3dLeft, Command::tr("Left"), QKeySequence(Qt::CTRL | Qt::Key_3))
+{}
+
+CommandViewRight::CommandViewRight(IAppContext* context)
+    : CommandStandardView(context, V3d_Xpos, Theme::Icon::View3dRight, Command::tr("Right"), QKeySequence(Qt::CTRL | Qt::Key_4))
+{}
+
+CommandViewTop::CommandViewTop(IAppContext* context)
+    : CommandStandardView(context, V3d_Zpos, Theme::Icon::View3dTop, Command::tr("Top"), QKeySequence(Qt::CTRL | Qt::Key_5))
+{}
+
+CommandViewBottom::CommandViewBottom(IAppContext* context)
+    : CommandStandardView(context, V3d_Zneg, Theme::Icon::View3dBottom, Command::tr("Bottom"), QKeySequence(Qt::CTRL | Qt::Key_6))
+{}
+
+CommandViewIsometric::CommandViewIsometric(IAppContext* context)
+    : CommandStandardView(context, V3d_XposYnegZpos, Theme::Icon::View3dIso, Command::tr("Isometric"), QKeySequence(Qt::CTRL | Qt::Key_7))
+{}
+
+CommandShowAllHidden::CommandShowAllHidden(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Show All Hidden"));
+    action->setToolTip(Command::tr("Show all hidden parts and exit isolation (Shift+H)"));
+    action->setIcon(mayoTheme()->icon(Theme::Icon::VisibilityShowAll));
+}
+
+void CommandShowAllHidden::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        guiDoc->showAllNodes();
+}
+
+CommandToggleSection::CommandToggleSection(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Toggle Section View"));
+    action->setToolTip(Command::tr("Show/hide section planes (S)"));
+    action->setIcon(mayoTheme()->icon(Theme::Icon::ClipPlane));
+}
+
+void CommandToggleSection::execute()
+{
+    if (WidgetGuiDocument* widgetDoc = findCurrentWidgetGuiDocument(this->context()))
+        widgetDoc->toggleSection();
+}
+
+CommandToggleAutoPartColoring::CommandToggleAutoPartColoring(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Auto Color Parts"));
+    action->setToolTip(Command::tr("Toggle temporary automatic per-part coloring"));
+    action->setIcon(mayoTheme()->icon(Theme::Icon::AutoColor));
+    action->setCheckable(true);
+    action->setChecked(false);
+
+    if (context) {
+        QObject::connect(
+            context, &IAppContext::currentDocumentChanged,
+            this, &CommandToggleAutoPartColoring::onCurrentDocumentChanged
+        );
+        if (context->guiApp()) {
+            for (GuiDocument* guiDoc : context->guiApp()->guiDocuments())
+                this->connectGuiDocument(guiDoc);
+
+            m_vecSignalConn.push_back(
+                context->guiApp()->signalGuiDocumentAdded.connectSlot([this](GuiDocument* guiDoc) {
+                    this->connectGuiDocument(guiDoc);
+                })
+            );
+            m_vecSignalConn.push_back(
+                context->guiApp()->signalGuiDocumentErased.connectSlot([this](GuiDocument* guiDoc) {
+                    auto it = m_mapGuiDocConn.find(guiDoc);
+                    if (it != m_mapGuiDocConn.end()) {
+                        it->second.disconnect();
+                        m_mapGuiDocConn.erase(it);
+                    }
+                })
+            );
+        }
+    }
+
+    this->onCurrentDocumentChanged();
+}
+
+CommandToggleAutoPartColoring::~CommandToggleAutoPartColoring()
+{
+    for (SignalConnectionHandle& conn : m_vecSignalConn)
+        conn.disconnect();
+    m_vecSignalConn.clear();
+
+    for (auto& [guiDoc, conn] : m_mapGuiDocConn)
+        conn.disconnect();
+    m_mapGuiDocConn.clear();
+}
+
+void CommandToggleAutoPartColoring::connectGuiDocument(GuiDocument* guiDoc)
+{
+    if (!guiDoc || m_mapGuiDocConn.find(guiDoc) != m_mapGuiDocConn.cend())
+        return;
+
+    SignalConnectionHandle conn = guiDoc->signalAutoPartColoringChanged.connectSlot([this, guiDoc](bool on) {
+        IAppContext* ctx = this->context();
+        QAction* act = this->action();
+        if (ctx && act && guiDoc == this->currentGuiDocument() && guiDoc->documentIdentifier() == ctx->currentDocument()) {
+            [[maybe_unused]] QSignalBlocker sigBlk(act);
+            act->setChecked(on);
+        }
+    });
+    m_mapGuiDocConn.emplace(guiDoc, std::move(conn));
+}
+
+void CommandToggleAutoPartColoring::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        guiDoc->setAutoPartColoring(!guiDoc->isAutoPartColoringOn());
+}
+
+void CommandToggleAutoPartColoring::onCurrentDocumentChanged()
+{
+    QAction* act = this->action();
+    if (!act)
+        return;
+
+    const GuiDocument* guiDoc = this->currentGuiDocument();
+    [[maybe_unused]] QSignalBlocker sigBlk(act);
+    act->setChecked(guiDoc && guiDoc->isAutoPartColoringOn());
 }
 
 } // namespace Mayo

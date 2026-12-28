@@ -8,9 +8,11 @@
 #include "../base/document_ptr.h"
 #include "../base/filepath.h"
 #include "../base/property.h"
+#include "../base/signal.h"
 #include "iwidget_main_page.h"
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 #include <unordered_set>
 
@@ -91,6 +93,8 @@ private:
     std::vector<std::unique_ptr<PropertyGroup>> m_ptrCurrentNodeProperties;
     DocumentFilesWatcher* m_docFilesWatcher = nullptr;
     std::unordered_set<DocumentPtr> m_pendingDocsToReload;
+    std::vector<SignalConnectionHandle> m_vecSignalConn;
+    std::unordered_map<const GuiDocument*, std::vector<SignalConnectionHandle>> m_mapGuiDocConn;
 
     bool m_widgetLeftSideBarIsVisble = true;
     double m_widgetLeftSideBarWidthFactor = 0.25;

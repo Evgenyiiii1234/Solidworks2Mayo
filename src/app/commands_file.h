@@ -6,8 +6,11 @@
 #pragma once
 
 #include "../base/filepath.h"
+#include "../base/signal.h"
+#include "../base/task_progress.h"
 #include "commands_api.h"
 
+#include <functional>
 #include <gsl/span>
 
 namespace Mayo {
@@ -29,6 +32,18 @@ public:
         IAppContext* context,
         const DocumentPtr& targetDoc,
         const FilePath& filePath
+    );
+    static TaskId importInDocumentWithTaskId(
+        IAppContext* context,
+        const DocumentPtr& targetDoc,
+        gsl::span<const FilePath> listFilePaths,
+        const std::function<void(TaskId)>& beforeRun = {}
+    );
+    static TaskId importInDocumentWithTaskId(
+        IAppContext* context,
+        const DocumentPtr& targetDoc,
+        const FilePath& filePath,
+        const std::function<void(TaskId)>& beforeRun = {}
     );
 };
 
@@ -77,9 +92,28 @@ public:
     static constexpr std::string_view Name = "export";
 };
 
+class CommandExportPartStep : public Command {
+public:
+    explicit CommandExportPartStep(IAppContext* context);
+    void execute() override;
+    bool getEnabledStatus() const override;
+
+    static constexpr std::string_view Name = "export-part-step";
+};
+
+class CommandExportPartStl : public Command {
+public:
+    explicit CommandExportPartStl(IAppContext* context);
+    void execute() override;
+    bool getEnabledStatus() const override;
+
+    static constexpr std::string_view Name = "export-part-stl";
+};
+
 class CommandCloseCurrentDocument : public Command {
 public:
     explicit CommandCloseCurrentDocument(IAppContext* context);
+    ~CommandCloseCurrentDocument() override;
     void execute() override;
     bool getEnabledStatus() const override;
 
@@ -87,6 +121,7 @@ public:
 
 private:
     void updateActionText(Document::Identifier docId);
+    SignalConnectionHandle m_connDocNameChanged;
 };
 
 class CommandCloseAllDocuments : public Command {
@@ -101,6 +136,7 @@ public:
 class CommandCloseAllDocumentsExceptCurrent : public Command {
 public:
     explicit CommandCloseAllDocumentsExceptCurrent(IAppContext* context);
+    ~CommandCloseAllDocumentsExceptCurrent() override;
     void execute() override;
     bool getEnabledStatus() const override;
 
@@ -108,6 +144,7 @@ public:
 
 private:
     void updateActionText(Document::Identifier docId);
+    SignalConnectionHandle m_connDocNameChanged;
 };
 
 class CommandQuitApplication : public Command {

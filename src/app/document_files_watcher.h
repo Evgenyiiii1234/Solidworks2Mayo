@@ -26,6 +26,7 @@ namespace Mayo {
 class DocumentFilesWatcher : public QObject {
 public:
     DocumentFilesWatcher(const ApplicationPtr& app, QObject* parent = nullptr);
+    ~DocumentFilesWatcher() override;
 
     Signal<DocumentPtr> signalDocumentFileChanged;
 
@@ -40,6 +41,7 @@ public:
 private:
     QFileSystemWatcher* fileSystemWatcher();
     void destroyFileSystemWatcher();
+    void ensurePathWatched(const FilePath& fp);
     void onFileChanged(const QString& strFilePath);
 
     bool isDocumentChangeAcknowledged(const DocumentPtr& doc) const;
@@ -54,6 +56,9 @@ private:
     std::unordered_set<DocumentPtr> m_setDocBeingChanged;
     std::vector<DocumentPtr> m_vecNonAckDocumentChanged;
     QuantityTime m_signalSendDelay = 1 * Quantity_Second;
+    SignalConnectionHandle m_connDocAdded;
+    SignalConnectionHandle m_connDocAboutToClose;
+    SignalConnectionHandle m_connDocFilePathChanged;
 };
 
 } // namespace Mayo

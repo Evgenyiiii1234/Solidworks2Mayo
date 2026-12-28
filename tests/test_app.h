@@ -18,6 +18,7 @@ class TestApp : public QObject {
     Q_OBJECT
 private slots:
     void DocumentFilesWatcher_test();
+    void DocumentFilesWatcher_atomicReplace_test();
 
     void FilePathConv_test();
 
@@ -34,6 +35,9 @@ private slots:
     void StringConv_test();
 
     void QtGuiUtils_test();
+
+    void ImportSwAssembly_test();
+    void ExternalToolsDetect_test();
 
     void initTestCase();
     void cleanupTestCase();
