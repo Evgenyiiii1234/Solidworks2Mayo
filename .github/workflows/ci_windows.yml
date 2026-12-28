@@ -28,6 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Qt ${{ env.QT_VERSION }}
+        id: install-qt
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -90,7 +91,11 @@ jobs:
         shell: pwsh
         run: |
           $repoUrl = "https://github.com/${{ github.repository }}/issues"
-          $qtCmake = (Resolve-Path "$env:Qt5_Dir/lib/cmake/Qt5").Path.Replace('\', '/')
+          $qtRoot = "${{ steps.install-qt.outputs.qtpath }}"
+          if (-not $qtRoot -or -not (Test-Path "$qtRoot/bin/Qt5Core.dll")) {
+            $qtRoot = (Resolve-Path "$env:Qt5_Dir/../..").Path
+          }
+          $qtCmake = (Resolve-Path "$qtRoot/lib/cmake/Qt5").Path.Replace('\', '/')
           $occDir = (Resolve-Path "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64/opencascade-${{ env.OCC_VERSION }}").Path.Replace('\', '/')
           $assimpDir = (Resolve-Path "deps/assimp-${{ env.ASSIMP_VERSION }}/lib/cmake/assimp-6.0").Path.Replace('\', '/')
           cmake -S . -B build -G Ninja `
@@ -108,12 +113,16 @@ jobs:
       - name: Run Automated Tests (CTest)
         shell: pwsh
         run: |
+          $qtRoot = "${{ steps.install-qt.outputs.qtpath }}"
+          if (-not $qtRoot -or -not (Test-Path "$qtRoot/bin/Qt5Core.dll")) {
+            $qtRoot = (Resolve-Path "$env:Qt5_Dir/../..").Path
+          }
           $occBin = Resolve-Path "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64/opencascade-${{ env.OCC_VERSION }}/win64/vc14/bin"
           $occ3p = Resolve-Path "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64/3rdparty-vc14-64"
           $assimpBin = Resolve-Path "deps/assimp-${{ env.ASSIMP_VERSION }}/bin"
           $bins = @(
             (Resolve-Path "build"),
-            "$env:Qt5_Dir\bin",
+            "$qtRoot\bin",
             $occBin,
             $assimpBin,
             "$occ3p\tbb2021.5-vc14-x64\bin",
@@ -124,16 +133,20 @@ jobs:
             "$occ3p\jemalloc-vc14-64\bin"
           ) | Where-Object { Test-Path $_ }
           $env:PATH = ($bins -join ';') + ';' + $env:PATH
-          $env:QT_PLUGIN_PATH = "$env:Qt5_Dir\plugins"
+          $env:QT_PLUGIN_PATH = "$qtRoot\plugins"
           ctest --test-dir build -R '^test-mayo$' --output-on-failure
 
       - name: Package & Smoke-Test Portable Windows x64 ZIP
         shell: pwsh
         run: |
+          $qtRoot = "${{ steps.install-qt.outputs.qtpath }}"
+          if (-not $qtRoot -or -not (Test-Path "$qtRoot/bin/Qt5Core.dll")) {
+            $qtRoot = (Resolve-Path "$env:Qt5_Dir/../..").Path
+          }
           $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v0.10.0-ci" }
           ./scripts/package-win64.ps1 `
             -BuildDir "build" `
-            -QtDir "$env:Qt5_Dir" `
+            -QtDir "$qtRoot" `
             -OcctRoot "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64" `
             -AssimpDir "deps/assimp-${{ env.ASSIMP_VERSION }}" `
             -OutputDir "dist" `
