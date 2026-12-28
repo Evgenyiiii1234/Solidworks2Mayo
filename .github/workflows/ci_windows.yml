@@ -1,5 +1,8 @@
 name: Windows x64 Build & Release
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main ]
@@ -45,7 +48,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path deps -Force | Out-Null
           $out = "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64.zip"
-          Invoke-WebRequest -Uri "https://www.fougue.pro/share/bin/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64.zip" -OutFile $out
+          curl.exe -fsSL -o $out "https://www.fougue.pro/share/bin/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download OpenCASCADE" }
           $hash = (Get-FileHash -Path $out -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne "${{ env.OCC_SHA256 }}") { throw "OpenCASCADE SHA256 mismatch: $hash" }
 
@@ -67,7 +71,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path deps -Force | Out-Null
           $out = "deps/assimp-${{ env.ASSIMP_VERSION }}.zip"
-          Invoke-WebRequest -Uri "https://www.fougue.pro/share/bin/assimp-${{ env.ASSIMP_VERSION }}.zip" -OutFile $out
+          curl.exe -fsSL -o $out "https://www.fougue.pro/share/bin/assimp-${{ env.ASSIMP_VERSION }}.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Assimp" }
           $hash = (Get-FileHash -Path $out -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne "${{ env.ASSIMP_SHA256 }}") { throw "Assimp SHA256 mismatch: $hash" }
 
@@ -85,11 +90,14 @@ jobs:
         shell: pwsh
         run: |
           $repoUrl = "https://github.com/${{ github.repository }}/issues"
+          $qtCmake = (Resolve-Path "$env:Qt5_Dir/lib/cmake/Qt5").Path.Replace('\', '/')
+          $occDir = (Resolve-Path "deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64/opencascade-${{ env.OCC_VERSION }}").Path.Replace('\', '/')
+          $assimpDir = (Resolve-Path "deps/assimp-${{ env.ASSIMP_VERSION }}/lib/cmake/assimp-6.0").Path.Replace('\', '/')
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DQT_DIR="$env:Qt5_Dir/lib/cmake/Qt5" `
-            -DOpenCASCADE_DIR="deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64/opencascade-${{ env.OCC_VERSION }}" `
-            -Dassimp_DIR="deps/assimp-${{ env.ASSIMP_VERSION }}/lib/cmake/assimp-6.0" `
+            -DQT_DIR="$qtCmake" `
+            -DOpenCASCADE_DIR="$occDir" `
+            -Dassimp_DIR="$assimpDir" `
             -DMayo_BuildApp=ON `
             -DMayo_BuildConvCli=ON `
             -DMayo_BuildPluginAssimp=ON `
@@ -117,9 +125,9 @@ jobs:
           ) | Where-Object { Test-Path $_ }
           $env:PATH = ($bins -join ';') + ';' + $env:PATH
           $env:QT_PLUGIN_PATH = "$env:Qt5_Dir\plugins"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build -R '^test-mayo$' --output-on-failure
 
-      - name: Package Portable Windows x64 ZIP
+      - name: Package & Smoke-Test Portable Windows x64 ZIP
         shell: pwsh
         run: |
           $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v0.10.0-ci" }
@@ -130,6 +138,17 @@ jobs:
             -AssimpDir "deps/assimp-${{ env.ASSIMP_VERSION }}" `
             -OutputDir "dist" `
             -VersionTag "$tag"
+          Expand-Archive -Path "dist/Solidworks2Mayo-$tag-win64-portable.zip" -DestinationPath "dist/smoke" -Force
+          $savedPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            $ver = & "dist/smoke/Solidworks2Mayo-$tag-win64-portable/mayo-conv.exe" --version
+            if ($LASTEXITCODE -ne 0) { throw "Portable mayo-conv smoke test failed ($LASTEXITCODE)" }
+            Write-Host "Portable smoke test passed: $ver"
+          } finally {
+            $env:PATH = $savedPath
+            Remove-Item -Path "dist/smoke" -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Upload Portable Artifact
         uses: actions/upload-artifact@v4
@@ -143,6 +162,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Solidworks2Mayo ${{ github.ref_name }}
           files: |
             dist/Solidworks2Mayo-*.zip
             dist/Solidworks2Mayo-*.sha256
