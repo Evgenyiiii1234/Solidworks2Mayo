@@ -28,6 +28,7 @@ SOURCES += \
     $$files(../src/io_image/*.cpp) \
     $$files(../src/io_occ/*.cpp) \
     $$files(../src/io_off/*.cpp) \
+    $$files(../src/io_ply/*.cpp) \
     $$files(../src/measure/*.cpp) \
     \
     messages.cpp \
