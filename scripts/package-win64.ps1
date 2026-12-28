@@ -107,7 +107,9 @@ else {
         $tpDir = Join-Path $OcctRoot '3rdparty-vc14-64'
         if (Test-Path -LiteralPath $tpDir) {
             Get-ChildItem -LiteralPath $tpDir -Recurse -File -Filter '*.dll' | Where-Object {
-                $_.FullName -match '\\bin($|\\win64)' -and $_.Name -notmatch '(?i)(_debug\.dll$|140(?:_\d+)?d\.dll$)'
+                $_.DirectoryName -match '(?i)\\bin($|\\win64)$' -and
+                $_.DirectoryName -notmatch '(?i)\\debug\\' -and
+                $_.Name -notmatch '(?i)(_debug\.dll$|140(?:_\d+)?d\.dll$)'
             } | Copy-Item -Destination $stageDir -Force
         }
     }
