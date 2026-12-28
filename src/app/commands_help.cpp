@@ -30,7 +30,7 @@ void CommandReportBug::execute()
 #ifdef SOLIDWORKS2MAYO_ISSUES_URL
     const QString url = QString::fromUtf8(SOLIDWORKS2MAYO_ISSUES_URL);
 #else
-    const QString url = QStringLiteral("https://github.com/Solidworks2Mayo/Solidworks2Mayo/issues");
+    const QString url = QStringLiteral("https://github.com/Evgenyiiii1234/Solidworks2Mayo/issues");
 #endif
     QDesktopServices::openUrl(QUrl(url));
 }

@@ -21,7 +21,7 @@ set(Mayo_CompanyName "Fougue SAS")
 set(Mayo_Copyright "Copyright (c) 2016, ${Mayo_CompanyName}")
 set(MayoApp_Description  ${PROJECT_DESCRIPTION})
 set(MayoConv_Description "MayoConv - Opensource 3D CAD converter(CLI)")
-set(Solidworks2Mayo_IssuesUrl "https://github.com/Solidworks2Mayo/Solidworks2Mayo/issues" CACHE STRING "Issue tracker URL for Report Bug action")
+set(Solidworks2Mayo_IssuesUrl "https://github.com/Evgenyiiii1234/Solidworks2Mayo/issues" CACHE STRING "Issue tracker URL for Report Bug action")
 
 set(CMAKE_EXECUTE_PROCESS_COMMAND_ECHO STDOUT)
 
