@@ -1,0 +1,80 @@
+name: 缺陷反馈 / Bug Report
+description: 反馈 Solidworks2Mayo 使用中遇到的问题或崩溃 / Report a bug or crash in Solidworks2Mayo
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！可使用简体中文或英文填写。如涉及模型复现，请勿上传涉密或受限的 CAD 文件。
+        Thank you for reporting! You may write in Chinese or English. Please avoid uploading confidential CAD models.
+
+  - type: input
+    id: version
+    attributes:
+      label: Solidworks2Mayo 版本 / Version
+      description: 可在菜单栏「帮助 -> 关于」或压缩包文件名中查看 / See Help -> About or archive name
+      placeholder: 例如 v1.2.0 / e.g. v1.2.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: distribution
+    attributes:
+      label: 获取方式 / Distribution
+      options:
+        - Windows x64 便携版 ZIP / Portable ZIP
+        - 自行源码编译 / Built from source
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本与显卡信息 / Windows Version & GPU
+      placeholder: 例如 Windows 11 24H2, NVIDIA RTX 4060 / e.g. Windows 11 23H2, Intel Iris Xe
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cad_format
+    attributes:
+      label: 涉及的 CAD 文件格式 / CAD File Format
+      options:
+        - STEP (.step / .stp)
+        - IGES (.iges / .igs)
+        - BREP (.brep)
+        - STL (.stl)
+        - OBJ / glTF / PLY / VRML / DXF
+        - 不涉及特定模型 / Not file-specific
+        - 其他 / Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述 / Bug Description
+      description: 简述实际发生的现象，以及你期望的行为 / Clearly describe what happened and what you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开 ... 文件
+        2. 点击 / 按下 ...
+        3. 出现 ... 现象
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图、报错信息或日志（可选） / Screenshots, Error Output, or Logs (Optional)
+      description: 可直接拖拽粘贴截图，或附上使用 --log-file 生成的日志内容 / Paste screenshots or output from --log-file if applicable
+    validations:
+      required: false

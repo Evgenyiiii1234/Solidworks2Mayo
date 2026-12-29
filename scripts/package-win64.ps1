@@ -7,7 +7,7 @@ param(
     [string]$OcctRoot = '',
     [string]$AssimpDir = '',
     [string]$OutputDir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'),
-    [string]$VersionTag = 'v0.10.0'
+    [string]$VersionTag = 'v1.2.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -142,10 +142,17 @@ CSF_STEPDefaults=OpenCascade/XSTEPResource
     Set-Content -LiteralPath (Join-Path $stageDir 'opencascade.conf') -Value $occConf -Encoding Ascii
 }
 
-# 3. Include license & bilingual README docs
-foreach ($doc in @('LICENSE.txt', 'README.md', 'README_en.md')) {
+# 3. Include license, changelog, bilingual README docs & file association scripts
+foreach ($doc in @('LICENSE.txt', 'CHANGELOG.md', 'README.md', 'README_en.md')) {
     $dp = Join-Path $repoRoot $doc
     if (Test-Path -LiteralPath $dp) { Copy-Item -LiteralPath $dp -Destination $stageDir -Force }
+}
+
+$stageScriptsDir = Join-Path $stageDir 'scripts'
+New-Item -ItemType Directory -Path $stageScriptsDir -Force | Out-Null
+foreach ($scriptName in @('register-file-assoc.ps1', 'unregister-file-assoc.ps1')) {
+    $sp = Join-Path $PSScriptRoot $scriptName
+    if (Test-Path -LiteralPath $sp) { Copy-Item -LiteralPath $sp -Destination $stageScriptsDir -Force }
 }
 
 # 4. Create ZIP archive & SHA256 checksum

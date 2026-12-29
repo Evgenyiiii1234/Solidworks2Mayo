@@ -1,0 +1,78 @@
+name: 功能建议 / Feature Request
+description: 提出新功能想法或 SolidWorks 工作流适配建议 / Suggest a new feature or SolidWorks workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出改进建议！可使用简体中文或英文填写。
+        Feature suggestions are welcome in either Chinese or English.
+
+  - type: input
+    id: version
+    attributes:
+      label: 当前使用的版本 / Current Version
+      placeholder: 例如 v1.2.0 / e.g. v1.2.0
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本 / Windows Version
+      placeholder: 例如 Windows 11 24H2 / e.g. Windows 11 23H2
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能所属模块 / Feature Area
+      options:
+        - 视图导航、鼠标手势与快捷键 / Viewport, Mouse Gestures & Shortcuts
+        - 装配体管理、搜索与右键菜单 / Assembly Tree, Search & Context Menu
+        - 工程评估（测量 / 质量 / 干涉 / 对比 / BOM / 3D 打印 DFM）/ Engineering Evaluation
+        - 导入导出与外部工具联动 / Import, Export & External Tools
+        - 多语言、界面与便携部署 / Localization, UI & Packaging
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cad_format
+    attributes:
+      label: 涉及的 CAD 文件格式 / CAD File Format
+      options:
+        - STEP (.step / .stp)
+        - IGES (.iges / .igs)
+        - BREP (.brep)
+        - STL (.stl)
+        - OBJ / glTF / PLY / VRML / DXF
+        - 多种格式 / Multiple formats
+        - 不涉及特定格式 / Not format-specific
+    validations:
+      required: false
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与需求说明 / Use Case & Motivation
+      description: 说明你在日常看图、审图或打印前检查中希望解决的具体问题 / Describe the workflow need or problem you want solved
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的功能或交互方式 / Proposed Behavior
+      description: 如有参考软件（如 SolidWorks、Bambu Studio 等）的交互习惯，欢迎补充 / Describe the expected UI, shortcut, or behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明或示意图（可选） / Additional Context (Optional)
+    validations:
+      required: false

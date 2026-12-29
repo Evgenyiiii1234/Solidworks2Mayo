@@ -3,6 +3,10 @@ name: Windows x64 Build & Release
 permissions:
   contents: write
 
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 on:
   push:
     branches: [ main ]
@@ -23,7 +27,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -38,7 +42,7 @@ jobs:
 
       - name: Cache OpenCASCADE
         id: cache-occ
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: deps/OpenCASCADE-${{ env.OCC_VERSION }}-vc14-64.zip
           key: occ-${{ env.OCC_VERSION }}
@@ -61,7 +65,7 @@ jobs:
 
       - name: Cache Assimp
         id: cache-assimp
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: deps/assimp-${{ env.ASSIMP_VERSION }}.zip
           key: assimp-${{ env.ASSIMP_VERSION }}
@@ -107,6 +111,7 @@ jobs:
             -DMayo_BuildConvCli=ON `
             -DMayo_BuildPluginAssimp=ON `
             -DMayo_BuildTests=ON `
+            -DMayo_EnablePch=ON `
             -DSolidworks2Mayo_IssuesUrl="$repoUrl"
           cmake --build build --parallel
 
@@ -143,7 +148,7 @@ jobs:
           if (-not $qtRoot -or -not (Test-Path "$qtRoot/bin/Qt5Core.dll")) {
             $qtRoot = (Resolve-Path "$env:Qt5_Dir/../..").Path
           }
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v0.10.0-ci" }
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v1.2.0-ci" }
           ./scripts/package-win64.ps1 `
             -BuildDir "build" `
             -QtDir "$qtRoot" `
@@ -152,10 +157,16 @@ jobs:
             -OutputDir "dist" `
             -VersionTag "$tag"
           Expand-Archive -Path "dist/Solidworks2Mayo-$tag-win64-portable.zip" -DestinationPath "dist/smoke" -Force
+          $smokeRoot = "dist/smoke/Solidworks2Mayo-$tag-win64-portable"
+          foreach ($req in @('mayo.exe', 'mayo-conv.exe', 'CHANGELOG.md', 'scripts/register-file-assoc.ps1', 'scripts/unregister-file-assoc.ps1')) {
+            if (-not (Test-Path "$smokeRoot/$req")) {
+              throw "Missing expected file in portable archive: $req"
+            }
+          }
           $savedPath = $env:PATH
           try {
             $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-            $ver = & "dist/smoke/Solidworks2Mayo-$tag-win64-portable/mayo-conv.exe" --version
+            $ver = & "$smokeRoot/mayo-conv.exe" --version
             if ($LASTEXITCODE -ne 0) { throw "Portable mayo-conv smoke test failed ($LASTEXITCODE)" }
             Write-Host "Portable smoke test passed: $ver"
           } finally {
