@@ -2285,7 +2285,7 @@ void TestAppWidgets::V120_UiAndDesktop_test()
         QVERIFY(guiDoc->isPbrShadingOn());
         QCOMPARE(pbrSignalCount, 1);
         QVERIFY(pbrSignalLast);
-#if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
+#if OCC_VERSION_HEX >= 0x070400
         QCOMPARE(v3dView->ShadingModel(), Graphic3d_TypeOfShadingModel_Pbr);
 #endif
 
@@ -2293,7 +2293,7 @@ void TestAppWidgets::V120_UiAndDesktop_test()
         QVERIFY(!guiDoc->isPbrShadingOn());
         QCOMPARE(pbrSignalCount, 2);
         QVERIFY(!pbrSignalLast);
-#if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
+#if OCC_VERSION_HEX >= 0x070400
         QCOMPARE(v3dView->ShadingModel(), Graphic3d_TypeOfShadingModel_Phong);
 #endif
         connPbr.disconnect();
