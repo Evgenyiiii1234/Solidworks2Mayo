@@ -19,13 +19,16 @@ DialogAbout::DialogAbout(QWidget* parent)
 {
     m_ui->setupUi(this);
     const QString displayName = QGuiApplication::applicationDisplayName().isEmpty()
-        ? QApplication::applicationName()
+        ? QStringLiteral("Solidworks2Mayo")
         : QGuiApplication::applicationDisplayName();
+    const QString upstreamName = QApplication::applicationName().isEmpty()
+        ? QStringLiteral("Mayo")
+        : QApplication::applicationName();
+    const QString upstreamOrg = QApplication::organizationName().isEmpty()
+        ? QStringLiteral("Fougue")
+        : QApplication::organizationName();
     m_ui->label_AppByOrg->setText(
-        QStringLiteral("%1 (%2)").arg(
-            displayName,
-            tr("%1 By %2").arg(QApplication::applicationName(), QApplication::organizationName())
-        )
+        tr("%1 (Based on %2 v0.10.0 by %3)").arg(displayName, upstreamName, upstreamOrg)
     );
 
     const QString strVersionFull =

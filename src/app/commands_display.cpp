@@ -602,4 +602,127 @@ void CommandToggleAutoPartColoring::onCurrentDocumentChanged()
     act->setChecked(guiDoc && guiDoc->isAutoPartColoringOn());
 }
 
+CommandTogglePbrShading::CommandTogglePbrShading(IAppContext* context)
+    : BaseCommandDisplay(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("PBR Metallic Shading"));
+    action->setToolTip(Command::tr("Toggle physically-based metallic shading (RealView style)"));
+    action->setCheckable(true);
+    action->setChecked(false);
+
+    if (context) {
+        QObject::connect(
+            context, &IAppContext::currentDocumentChanged,
+            this, &CommandTogglePbrShading::onCurrentDocumentChanged
+        );
+        if (context->guiApp()) {
+            for (GuiDocument* guiDoc : context->guiApp()->guiDocuments())
+                this->connectGuiDocument(guiDoc);
+
+            m_vecSignalConn.push_back(
+                context->guiApp()->signalGuiDocumentAdded.connectSlot([this](GuiDocument* guiDoc) {
+                    this->connectGuiDocument(guiDoc);
+                })
+            );
+            m_vecSignalConn.push_back(
+                context->guiApp()->signalGuiDocumentErased.connectSlot([this](GuiDocument* guiDoc) {
+                    auto it = m_mapGuiDocConn.find(guiDoc);
+                    if (it != m_mapGuiDocConn.end()) {
+                        it->second.disconnect();
+                        m_mapGuiDocConn.erase(it);
+                    }
+                })
+            );
+        }
+    }
+
+    this->onCurrentDocumentChanged();
+}
+
+CommandTogglePbrShading::~CommandTogglePbrShading()
+{
+    for (SignalConnectionHandle& conn : m_vecSignalConn)
+        conn.disconnect();
+    m_vecSignalConn.clear();
+
+    for (auto& [guiDoc, conn] : m_mapGuiDocConn)
+        conn.disconnect();
+    m_mapGuiDocConn.clear();
+}
+
+void CommandTogglePbrShading::connectGuiDocument(GuiDocument* guiDoc)
+{
+    if (!guiDoc || m_mapGuiDocConn.find(guiDoc) != m_mapGuiDocConn.cend())
+        return;
+
+    SignalConnectionHandle conn = guiDoc->signalPbrShadingChanged.connectSlot([this, guiDoc](bool on) {
+        IAppContext* ctx = this->context();
+        QAction* act = this->action();
+        if (ctx && act && guiDoc == this->currentGuiDocument() && guiDoc->documentIdentifier() == ctx->currentDocument()) {
+            [[maybe_unused]] QSignalBlocker sigBlk(act);
+            act->setChecked(on);
+        }
+    });
+    m_mapGuiDocConn.emplace(guiDoc, std::move(conn));
+}
+
+void CommandTogglePbrShading::execute()
+{
+    if (GuiDocument* guiDoc = this->currentGuiDocument())
+        guiDoc->setPbrShadingOn(!guiDoc->isPbrShadingOn());
+}
+
+void CommandTogglePbrShading::onCurrentDocumentChanged()
+{
+    QAction* act = this->action();
+    if (!act)
+        return;
+
+    const GuiDocument* guiDoc = this->currentGuiDocument();
+    [[maybe_unused]] QSignalBlocker sigBlk(act);
+    act->setChecked(guiDoc && guiDoc->isPbrShadingOn());
+}
+
+CommandToggleFastPreview::CommandToggleFastPreview(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Fast Preview Meshing"));
+    action->setToolTip(Command::tr("Use coarse tessellation for faster loading of large assemblies"));
+    action->setCheckable(true);
+
+    m_connSettingsChanged = AppModule::get()->settings()->signalChanged.connectSlot([this](const Property* prop) {
+        if (prop == &AppModule::get()->properties()->meshingQuality)
+            this->syncCheckedState();
+    });
+    this->syncCheckedState();
+}
+
+CommandToggleFastPreview::~CommandToggleFastPreview()
+{
+    m_connSettingsChanged.disconnect();
+}
+
+void CommandToggleFastPreview::execute()
+{
+    using BRepMeshQuality = AppModuleProperties::BRepMeshQuality;
+    auto* props = AppModule::get()->properties();
+    const bool isFast = (props->meshingQuality == BRepMeshQuality::VeryCoarse);
+    props->meshingQuality.setValue(isFast ? BRepMeshQuality::Normal : BRepMeshQuality::VeryCoarse);
+    AppModule::get()->emitInfo(to_stdString(
+        isFast
+            ? Command::tr("Meshing quality set to Normal (applies to newly opened models)")
+            : Command::tr("Meshing quality set to Fast Preview (applies to newly opened models)")
+    ));
+}
+
+void CommandToggleFastPreview::syncCheckedState()
+{
+    if (QAction* act = this->action()) {
+        [[maybe_unused]] QSignalBlocker sigBlk(act);
+        act->setChecked(AppModule::get()->properties()->meshingQuality == AppModuleProperties::BRepMeshQuality::VeryCoarse);
+    }
+}
+
 } // namespace Mayo

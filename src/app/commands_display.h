@@ -240,4 +240,33 @@ private:
     std::unordered_map<const GuiDocument*, SignalConnectionHandle> m_mapGuiDocConn;
 };
 
+class CommandTogglePbrShading : public BaseCommandDisplay {
+public:
+    explicit CommandTogglePbrShading(IAppContext* context);
+    ~CommandTogglePbrShading() override;
+    void execute() override;
+
+    static constexpr std::string_view Name = "toggle-pbr-shading";
+
+private:
+    void connectGuiDocument(GuiDocument* guiDoc);
+    void onCurrentDocumentChanged();
+
+    std::vector<SignalConnectionHandle> m_vecSignalConn;
+    std::unordered_map<const GuiDocument*, SignalConnectionHandle> m_mapGuiDocConn;
+};
+
+class CommandToggleFastPreview : public Command {
+public:
+    explicit CommandToggleFastPreview(IAppContext* context);
+    ~CommandToggleFastPreview() override;
+    void execute() override;
+
+    static constexpr std::string_view Name = "toggle-fast-preview";
+
+private:
+    void syncCheckedState();
+    SignalConnectionHandle m_connSettingsChanged;
+};
+
 } // namespace Mayo

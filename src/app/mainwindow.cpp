@@ -133,7 +133,8 @@ MainWindow::MainWindow(GuiApplication* guiApp, QWidget* parent)
                 || prop == &props->shortcutToggleSection
                 || prop == &props->shortcutNormalTo
                 || prop == &props->shortcutFitAll
-                || prop == &props->shortcutCopyScreenshot)
+                || prop == &props->shortcutCopyScreenshot
+                || prop == &props->shortcutCommandPalette)
             {
                 this->applyShortcutSettings();
             }
@@ -142,15 +143,24 @@ MainWindow::MainWindow(GuiApplication* guiApp, QWidget* parent)
 
     m_connGuiDocAdded = guiApp->signalGuiDocumentAdded.connectSlot(&MainWindow::onGuiDocumentAdded, this);
     m_connGuiDocErased = guiApp->signalGuiDocumentErased.connectSlot(&MainWindow::onGuiDocumentErased, this);
+    m_connDocNameChanged = guiApp->application()->signalDocumentNameChanged.connectSlot(
+        [this](const DocumentPtr&, const std::string&) { this->updateWindowTitle(); }
+    );
+    QObject::connect(m_appContext, &IAppContext::currentDocumentChanged, this, &MainWindow::updateWindowTitle);
+    if (auto* pageDocs = this->widgetPageDocuments()) {
+        QObject::connect(pageDocs, &WidgetMainControl::currentDocumentIndexChanged, this, &MainWindow::updateWindowTitle);
+    }
 
     new DialogTaskManager(&m_taskMgr, this);
 
     this->updateControlsActivation();
+    this->updateWindowTitle();
 }
 
 MainWindow::~MainWindow()
 {
     m_connSettingsChanged.disconnect();
+    m_connDocNameChanged.disconnect();
     m_connGuiDocAdded.disconnect();
     m_connGuiDocErased.disconnect();
 
@@ -234,15 +244,25 @@ void MainWindow::createCommands()
     this->addCommand<CommandShowAllHidden>();
     this->addCommand<CommandToggleSection>();
     this->addCommand<CommandToggleAutoPartColoring>();
+    this->addCommand<CommandTogglePbrShading>();
+    this->addCommand<CommandToggleFastPreview>();
 
     // "Tools" commands
     this->addCommand<CommandMassProperties>();
     this->addCommand<CommandInterferenceDetection>();
+    this->addCommand<CommandGeometryDiff>();
+    this->addCommand<CommandAssemblyBom>();
+    this->addCommand<CommandPrintDfm>();
     this->addCommand<CommandOpenInSolidWorks>();
     this->addCommand<CommandSendToBambuStudio>();
     this->addCommand<CommandCopyCleanScreenshot>();
     this->addCommand<CommandSaveViewImage>();
     this->addCommand<CommandInspectXde>();
+    this->addCommand<CommandCommandPalette>(&m_cmdContainer, [this](TreeNodeId nodeId) {
+        auto* pageDocs = this->widgetPageDocuments();
+        if (WidgetGuiDocument* widgetDoc = pageDocs ? pageDocs->currentWidgetGuiDocument() : nullptr)
+            widgetDoc->focusAndZoomToNode(nodeId);
+    });
     this->addCommand<CommandEditOptions>();
 
     // "Window" commands
@@ -298,6 +318,8 @@ void MainWindow::createMenus()
         fnAddAction(menuStdViews, CommandViewBottom::Name);
         fnAddAction(menuStdViews, CommandViewIsometric::Name);
         fnAddAction(menu, CommandToggleAutoPartColoring::Name);
+        fnAddAction(menu, CommandTogglePbrShading::Name);
+        fnAddAction(menu, CommandToggleFastPreview::Name);
         fnAddAction(menu, CommandShowAllHidden::Name);
         fnAddAction(menu, CommandToggleSection::Name);
         fnAddAction(menu, CommandToggleOriginTrihedron::Name);
@@ -313,6 +335,9 @@ void MainWindow::createMenus()
         auto menu = m_ui->menu_Tools;
         fnAddAction(menu, CommandMassProperties::Name);
         fnAddAction(menu, CommandInterferenceDetection::Name);
+        fnAddAction(menu, CommandGeometryDiff::Name);
+        fnAddAction(menu, CommandAssemblyBom::Name);
+        fnAddAction(menu, CommandPrintDfm::Name);
         menu->addSeparator();
         fnAddAction(menu, CommandOpenInSolidWorks::Name);
         fnAddAction(menu, CommandSendToBambuStudio::Name);
@@ -321,6 +346,7 @@ void MainWindow::createMenus()
         fnAddAction(menu, CommandSaveViewImage::Name);
         fnAddAction(menu, CommandInspectXde::Name);
         menu->addSeparator();
+        fnAddAction(menu, CommandCommandPalette::Name);
         fnAddAction(menu, CommandEditOptions::Name);
     }
 
@@ -366,6 +392,37 @@ void MainWindow::applyShortcutSettings()
         );
         actScreenshot->setShortcut(seq);
     }
+    if (QAction* actPalette = m_cmdContainer.findCommandAction(CommandCommandPalette::Name)) {
+        const QKeySequence seq = SolidWorksShortcutFilter::parseKeySequence(
+            to_QString(props->shortcutCommandPalette.value())
+        );
+        actPalette->setShortcut(seq);
+    }
+}
+
+void MainWindow::updateWindowTitle()
+{
+    const QString appDisplayName = QGuiApplication::applicationDisplayName().isEmpty()
+        ? QCoreApplication::applicationName()
+        : QGuiApplication::applicationDisplayName();
+
+    if (m_appContext && m_appContext->currentPage() == IAppContext::Page::Documents && m_guiApp) {
+        DocumentPtr doc;
+        const Document::Identifier currDocId = m_appContext->currentDocument();
+        if (currDocId != -1)
+            doc = m_guiApp->application()->findDocumentByIdentifier(currDocId);
+        if (doc.IsNull() && !m_guiApp->guiDocuments().empty())
+            doc = m_guiApp->guiDocuments().front()->document();
+        if (!doc.IsNull()) {
+            const QString docName = to_QString(doc->name()).trimmed();
+            if (!docName.isEmpty()) {
+                this->setWindowTitle(QStringLiteral("%1 - %2").arg(docName, appDisplayName));
+                return;
+            }
+        }
+    }
+
+    this->setWindowTitle(appDisplayName);
 }
 
 void MainWindow::onGuiDocumentAdded(GuiDocument* guiDoc)
@@ -535,6 +592,8 @@ void MainWindow::updateCurrentPage()
     const auto newPage = appDocumentsEmpty ? IAppContext::Page::Home : IAppContext::Page::Documents;
     if (currentPage != newPage)
         m_appContext->setCurrentPage(newPage);
+
+    this->updateWindowTitle();
 }
 
 IWidgetMainPage* MainWindow::widgetMainPage(IAppContext::Page page) const

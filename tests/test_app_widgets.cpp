@@ -12,13 +12,16 @@
 #include "../src/app/app_module.h"
 #include "../src/app/assembly_context_menu.h"
 #include "../src/app/commands_api.h"
+#include "../src/app/dialog_command_palette.h"
 #include "../src/app/dialog_interference.h"
 #include "../src/app/dialog_mass_properties.h"
 #include "../src/app/external_tools.h"
 #include "../src/app/mainwindow.h"
+#include "../src/app/property_editor_factory.h"
 #include "../src/app/qtgui_utils.h"
 #include "../src/app/qtopengl_utils.h"
 #include "../src/app/shortcut_guard.h"
+#include "../src/app/single_instance.h"
 #include "../src/app/theme.h"
 #include "../src/app/viewport_screenshot.h"
 #include "../src/app/widget_clip_planes.h"
@@ -28,6 +31,7 @@
 #include "../src/app/widget_model_tree.h"
 #include "../src/app/widget_model_tree_builder_mesh.h"
 #include "../src/app/widget_model_tree_builder_xde.h"
+#include "../src/app/widget_mouse_gesture.h"
 #include "../src/app/widget_occ_view.h"
 #include "../src/app/widget_occ_view_controller.h"
 #include "../src/base/application.h"
@@ -60,6 +64,7 @@
 #include <V3d_Viewer.hxx>
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
 #include <QtCore/QFile>
@@ -80,6 +85,7 @@
 #include <QtGui/QWheelEvent>
 #include <QtTest/QtTest>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QDialogButtonBox>
@@ -87,15 +93,18 @@
 #include <QtWidgets/QKeySequenceEdit>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QListWidget>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QSpinBox>
 #include <QtWidgets/QTableWidget>
 #include <QtWidgets/QTextEdit>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QVBoxLayout>
 
+#include <gsl/util>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -1908,6 +1917,543 @@ void TestAppWidgets::ExternalToolsHotReloadAndScreenshot_test()
         }
     }
 #endif
+}
+
+namespace {
+
+class DummyPaletteAppContext : public IAppContext {
+public:
+    explicit DummyPaletteAppContext(GuiApplication* guiApp)
+        : m_guiApp(guiApp)
+    {}
+
+    GuiApplication* guiApp() const override { return m_guiApp; }
+    TaskManager* taskMgr() const override { return nullptr; }
+    V3dViewController* v3dViewController(const GuiDocument*) const override { return nullptr; }
+    QWidget* widgetMain() const override { return nullptr; }
+    QWidget* widgetPage(Page) const override { return nullptr; }
+    Page currentPage() const override { return Page::Documents; }
+    void setCurrentPage(Page) override {}
+    Document::Identifier currentDocument() const override { return -1; }
+    void setCurrentDocument(Document::Identifier) override {}
+    int findDocumentIndex(Document::Identifier) const override { return -1; }
+    Document::Identifier findDocumentFromIndex(int) const override { return -1; }
+    void updateControlsEnabledStatus() override {}
+
+private:
+    GuiApplication* m_guiApp = nullptr;
+};
+
+template<int Tag>
+class DummyPaletteCommand : public Command {
+public:
+    static inline constexpr std::string_view Name =
+        Tag == 0 ? "test.palette.measure"
+                 : (Tag == 1 ? "test.palette.wireframe" : "test.palette.disabled");
+
+    DummyPaletteCommand(
+        IAppContext* context,
+        const QString& text,
+        const QKeySequence& shortcut,
+        bool enabled,
+        int* triggerCount
+    )
+        : Command(context),
+          m_enabled(enabled),
+          m_triggerCount(triggerCount)
+    {
+        QAction* act = this->createAction();
+        act->setText(text);
+        if (!shortcut.isEmpty())
+            act->setShortcut(shortcut);
+        act->setEnabled(enabled);
+    }
+
+    bool getEnabledStatus() const override { return m_enabled; }
+
+    void execute() override
+    {
+        if (m_triggerCount)
+            ++(*m_triggerCount);
+    }
+
+private:
+    bool m_enabled = true;
+    int* m_triggerCount = nullptr;
+};
+
+} // namespace
+
+void TestAppWidgets::V120_UiAndDesktop_test()
+{
+    // 1. WidgetMouseGesture: 4-sector and 8-sector angular hit-testing & deadzone
+    {
+        QWidget host;
+        host.resize(400, 400);
+        WidgetMouseGesture wheel(&host);
+        QVERIFY(!wheel.isGestureActive());
+        QCOMPARE(wheel.activationRadius(), 28);
+        QCOMPARE(wheel.activeSectorIndex(), -1);
+        QVERIFY(wheel.activeCommandId().isEmpty());
+
+        const QPoint center(200, 200);
+
+        // 4-sector mode: Up(0), Right(1), Down(2), Left(3)
+        wheel.setSectors({
+            { QStringLiteral("Top"), QStringLiteral("view.top") },
+            { QStringLiteral("Right"), QStringLiteral("view.right") },
+            { QStringLiteral("Bottom"), QStringLiteral("view.bottom") },
+            { QStringLiteral("Left"), QStringLiteral("view.left") }
+        });
+        wheel.beginGesture(center);
+        QVERIFY(wheel.isGestureActive());
+        QCOMPARE(wheel.activeSectorIndex(), -1);
+
+        // Inside deadzone (< 28px)
+        wheel.updateCursor(QPoint(200, 200 - 20));
+        QCOMPARE(wheel.activeSectorIndex(), -1);
+        QVERIFY(wheel.activeCommandId().isEmpty());
+
+        // Exact deadzone threshold (>= 28px North)
+        wheel.updateCursor(QPoint(200, 200 - 28));
+        QCOMPARE(wheel.activeSectorIndex(), 0);
+        QCOMPARE(wheel.activeCommandId(), QStringLiteral("view.top"));
+
+        // Cardinal directions
+        wheel.updateCursor(QPoint(200 + 60, 200));
+        QCOMPARE(wheel.activeSectorIndex(), 1);
+        QCOMPARE(wheel.activeCommandId(), QStringLiteral("view.right"));
+
+        wheel.updateCursor(QPoint(200, 200 + 60));
+        QCOMPARE(wheel.activeSectorIndex(), 2);
+        QCOMPARE(wheel.activeCommandId(), QStringLiteral("view.bottom"));
+
+        wheel.updateCursor(QPoint(200 - 60, 200));
+        QCOMPARE(wheel.activeSectorIndex(), 3);
+        QCOMPARE(wheel.activeCommandId(), QStringLiteral("view.left"));
+
+        // Return inside deadzone
+        wheel.updateCursor(QPoint(204, 196));
+        QCOMPARE(wheel.activeSectorIndex(), -1);
+        QVERIFY(wheel.activeCommandId().isEmpty());
+
+        wheel.endGesture();
+        QVERIFY(!wheel.isGestureActive());
+        QCOMPARE(wheel.activeSectorIndex(), -1);
+        QVERIFY(!wheel.isVisible());
+
+        // 8-sector mode: Up(0), Up-Right(1), Right(2), Down-Right(3), Down(4), Down-Left(5), Left(6), Up-Left(7)
+        wheel.setSectors({
+            { QStringLiteral("N"), QStringLiteral("dir.n") },
+            { QStringLiteral("NE"), QStringLiteral("dir.ne") },
+            { QStringLiteral("E"), QStringLiteral("dir.e") },
+            { QStringLiteral("SE"), QStringLiteral("dir.se") },
+            { QStringLiteral("S"), QStringLiteral("dir.s") },
+            { QStringLiteral("SW"), QStringLiteral("dir.sw") },
+            { QStringLiteral("W"), QStringLiteral("dir.w") },
+            { QStringLiteral("NW"), QStringLiteral("dir.nw") }
+        });
+        wheel.beginGesture(center);
+
+        const struct DirectionSample {
+            QPoint offset;
+            int expectedIndex;
+            const char* expectedCmd;
+        } samples[] = {
+            { QPoint(0, -60), 0, "dir.n" },
+            { QPoint(45, -45), 1, "dir.ne" },
+            { QPoint(60, 0), 2, "dir.e" },
+            { QPoint(45, 45), 3, "dir.se" },
+            { QPoint(0, 60), 4, "dir.s" },
+            { QPoint(-45, 45), 5, "dir.sw" },
+            { QPoint(-60, 0), 6, "dir.w" },
+            { QPoint(-45, -45), 7, "dir.nw" }
+        };
+        for (const DirectionSample& s : samples) {
+            wheel.updateCursor(center + s.offset);
+            QCOMPARE(wheel.activeSectorIndex(), s.expectedIndex);
+            QCOMPARE(wheel.activeCommandId(), QLatin1String(s.expectedCmd));
+        }
+
+        // Verify painting succeeds cleanly
+        const QPixmap rendered = wheel.grab();
+        QVERIFY(!rendered.isNull());
+
+        wheel.endGesture();
+        QVERIFY(!wheel.isGestureActive());
+    }
+
+    // 2. DefaultPropertyEditorFactory: visual QKeySequenceEdit, preset sync, and live conflict check
+    {
+        AppModuleProperties* props = AppModule::get()->properties();
+        QVERIFY(props != nullptr);
+        auto restoreShortcuts = gsl::finally([props] {
+            props->applyShortcutPreset(ShortcutPreset::Solidworks2Mayo);
+        });
+        props->applyShortcutPreset(ShortcutPreset::Solidworks2Mayo);
+
+        DefaultPropertyEditorFactory factory;
+        QWidget host;
+
+        QWidget* editorMeasure = factory.createEditor(&props->shortcutMeasure, &host);
+        QWidget* editorPalette = factory.createEditor(&props->shortcutCommandPalette, &host);
+        QWidget* editorVisibility = factory.createEditor(&props->shortcutToggleVisibility, &host);
+        QWidget* editorPlain = factory.createEditor(&props->lastSelectedFormatFilter, &host);
+        QVERIFY(editorMeasure && editorPalette && editorVisibility && editorPlain);
+
+        // Shortcut properties use composite QKeySequenceEdit widget (not plain QLineEdit)
+        QVERIFY(qobject_cast<QLineEdit*>(editorMeasure) == nullptr);
+        QVERIFY(qobject_cast<QLineEdit*>(editorPalette) == nullptr);
+        QVERIFY(qobject_cast<QLineEdit*>(editorPlain) != nullptr);
+        QVERIFY(editorPlain->findChild<QKeySequenceEdit*>() == nullptr);
+
+        auto* keyEditMeasure = editorMeasure->findChild<QKeySequenceEdit*>();
+        auto* keyEditPalette = editorPalette->findChild<QKeySequenceEdit*>();
+        auto* keyEditVisibility = editorVisibility->findChild<QKeySequenceEdit*>();
+        auto* btnClearMeasure = editorMeasure->findChild<QToolButton*>();
+        QVERIFY(keyEditMeasure && keyEditPalette && keyEditVisibility && btnClearMeasure);
+
+        QCOMPARE(keyEditMeasure->keySequence(), QKeySequence(QStringLiteral("Ctrl+F")));
+        QCOMPARE(keyEditPalette->keySequence(), QKeySequence(QStringLiteral("Ctrl+K")));
+        QCOMPARE(keyEditVisibility->keySequence(), QKeySequence(QStringLiteral("H")));
+        QVERIFY(keyEditMeasure->toolTip().isEmpty());
+        QVERIFY(keyEditVisibility->toolTip().isEmpty());
+
+        // Switching preset updates editors on syncEditorWithProperty()
+        props->applyShortcutPreset(ShortcutPreset::StandardSolidWorks);
+        factory.syncEditorWithProperty(editorMeasure);
+        factory.syncEditorWithProperty(editorPalette);
+        QCOMPARE(keyEditMeasure->keySequence(), QKeySequence(QStringLiteral("M")));
+        QCOMPARE(keyEditPalette->keySequence(), QKeySequence(QStringLiteral("Ctrl+K")));
+
+        // Setting duplicate shortcut triggers red border + conflict tooltip on BOTH editors
+        keyEditMeasure->setKeySequence(QKeySequence(QStringLiteral("H")));
+        QApplication::processEvents();
+        QCOMPARE(to_QString(props->shortcutMeasure.value()), QStringLiteral("H"));
+        QVERIFY(!keyEditMeasure->styleSheet().isEmpty());
+        QVERIFY(!keyEditMeasure->toolTip().isEmpty());
+        QVERIFY(!keyEditVisibility->styleSheet().isEmpty());
+        QVERIFY(!keyEditVisibility->toolTip().isEmpty());
+
+        // Clearing via "×" button clears property and resolves conflict on both editors
+        btnClearMeasure->click();
+        QApplication::processEvents();
+        QVERIFY(props->shortcutMeasure.value().empty());
+        QVERIFY(keyEditMeasure->keySequence().isEmpty());
+        QVERIFY(keyEditMeasure->styleSheet().isEmpty());
+        QVERIFY(keyEditMeasure->toolTip().isEmpty());
+        QVERIFY(keyEditVisibility->styleSheet().isEmpty());
+        QVERIFY(keyEditVisibility->toolTip().isEmpty());
+    }
+
+    // 3. SingleInstanceGuard: primary/secondary Win32 named-pipe IPC
+#ifdef Q_OS_WIN
+    {
+        const QString uniqueKey = QStringLiteral("Solidworks2Mayo_TestIPC_%1_%2")
+            .arg(QCoreApplication::applicationPid())
+            .arg(QDateTime::currentMSecsSinceEpoch());
+
+        SingleInstanceGuard primary(uniqueKey);
+        QVERIFY(primary.tryAcquirePrimary());
+        QVERIFY(primary.isPrimary());
+
+        QStringList receivedFiles;
+        int signalCount = 0;
+        QObject::connect(
+            &primary, &SingleInstanceGuard::openFilesRequested,
+            [&](const QStringList& files) {
+                receivedFiles = files;
+                ++signalCount;
+            }
+        );
+
+        SingleInstanceGuard secondary(uniqueKey);
+        QVERIFY(!secondary.tryAcquirePrimary());
+        QVERIFY(!secondary.isPrimary());
+
+        const QStringList expectedFiles = {
+            QStringLiteral("C:/a.step"),
+            QStringLiteral("C:/b.step")
+        };
+        QVERIFY(secondary.sendOpenFilesToPrimary(expectedFiles, 2000));
+        QVERIFY(QTest::qWaitFor([&] { return signalCount == 1 && receivedFiles == expectedFiles; }, 3000));
+
+        // Empty list sends wake-up token and still delivers openFilesRequested({})
+        QVERIFY(secondary.sendOpenFilesToPrimary({}, 2000));
+        QVERIFY(QTest::qWaitFor([&] { return signalCount == 2 && receivedFiles.isEmpty(); }, 3000));
+    }
+#endif
+
+    // 4-7. Scene-backed widget tests on test_eval_assembly.step
+    WindowFixture fx;
+    QVERIFY(initWindowFixture(fx, QStringLiteral("tests/inputs/test_eval_assembly.step")));
+
+    GuiDocument* guiDoc = fx.guiDoc;
+    WidgetGuiDocument* widgetDoc = fx.widgetDoc;
+    QWidget* viewWidget = widgetDoc->view()->widget();
+    const OccHandle<V3d_View>& v3dView = guiDoc->v3dView();
+    const double dpr = widgetDoc->devicePixelRatioF();
+
+    const TreeNodeId wedgeNode = findNodeByName(fx.doc, QStringLiteral("Separated_ObliqueWedge"));
+    QVERIFY(wedgeNode != 0);
+
+    // 4. DialogCommandPalette: command + assembly part filtering, keyboard navigation, Enter & partSelected
+    {
+        DummyPaletteAppContext dummyCtx(fx.guiApp.get());
+        CommandContainer cmdContainer(&dummyCtx);
+        int measureTriggered = 0;
+        int wireframeTriggered = 0;
+        int disabledTriggered = 0;
+        cmdContainer.addNamedCommand<DummyPaletteCommand<0>>(
+            QStringLiteral("&Measure Geometry"), QKeySequence(QStringLiteral("Ctrl+F")), true, &measureTriggered
+        );
+        cmdContainer.addNamedCommand<DummyPaletteCommand<1>>(
+            QStringLiteral("&Wireframe Display"), QKeySequence(QStringLiteral("Z")), true, &wireframeTriggered
+        );
+        cmdContainer.addNamedCommand<DummyPaletteCommand<2>>(
+            QStringLiteral("Disabled Command"), QKeySequence(), false, &disabledTriggered
+        );
+
+        // Command search + mnemonic stripping + Enter execution
+        {
+            DialogCommandPalette palette(&cmdContainer, guiDoc, fx.mainWindow.get());
+            QVERIFY(palette.resultsList()->count() >= 2);
+
+            // Disabled command must be skipped
+            palette.setFilterText(QStringLiteral("Disabled Command"));
+            QCOMPARE(palette.resultsList()->count(), 0);
+
+            // Filter for Wireframe command and trigger via Enter
+            palette.setFilterText(QStringLiteral("wireframe display"));
+            QCOMPARE(palette.resultsList()->count(), 1);
+            QCOMPARE(palette.resultsList()->item(0)->text(), QStringLiteral("Wireframe Display"));
+
+            QTest::keyClick(palette.searchEdit(), Qt::Key_Return);
+            QApplication::processEvents();
+            QCOMPARE(wireframeTriggered, 1);
+            QCOMPARE(measureTriggered, 0);
+            QCOMPARE(disabledTriggered, 0);
+        }
+
+        // Assembly part search + partSelected(TreeNodeId) signal
+        {
+            DialogCommandPalette palette(&cmdContainer, guiDoc, fx.mainWindow.get());
+            TreeNodeId selectedNode = 0;
+            QObject::connect(&palette, &DialogCommandPalette::partSelected, [&](TreeNodeId nodeId) {
+                selectedNode = nodeId;
+            });
+
+            palette.setFilterText(QStringLiteral("ObliqueWedge"));
+            QVERIFY(palette.resultsList()->count() >= 1);
+            const QString partItemText = palette.resultsList()->item(0)->text();
+            QVERIFY(partItemText.contains(QStringLiteral("[Part]")));
+            QVERIFY(partItemText.contains(QStringLiteral("Separated_ObliqueWedge")));
+
+            QTest::keyClick(palette.searchEdit(), Qt::Key_Return);
+            QApplication::processEvents();
+            QCOMPARE(selectedNode, wedgeNode);
+        }
+
+        // Up/Down list navigation while focus stays in searchEdit + Esc closes
+        {
+            DialogCommandPalette palette(&cmdContainer, guiDoc, fx.mainWindow.get());
+            QVERIFY(palette.resultsList()->count() >= 2);
+            QCOMPARE(palette.resultsList()->currentRow(), 0);
+
+            QSignalSpy spyRejected(&palette, &QDialog::rejected);
+            QTest::keyClick(palette.searchEdit(), Qt::Key_Down);
+            QCOMPARE(palette.resultsList()->currentRow(), 1);
+            QTest::keyClick(palette.searchEdit(), Qt::Key_Up);
+            QCOMPARE(palette.resultsList()->currentRow(), 0);
+            QTest::keyClick(palette.searchEdit(), Qt::Key_Escape);
+            QCOMPARE(spyRejected.count(), 1);
+            QCOMPARE(palette.result(), static_cast<int>(QDialog::Rejected));
+        }
+    }
+
+    // 5. GuiDocument PBR shading & Dynamic LOD (MSAA save/restore)
+    {
+        bool pbrSignalLast = false;
+        int pbrSignalCount = 0;
+        auto connPbr = guiDoc->signalPbrShadingChanged.connectSlot([&](bool on) {
+            pbrSignalLast = on;
+            ++pbrSignalCount;
+        });
+
+        QVERIFY(!guiDoc->isPbrShadingOn());
+        guiDoc->setPbrShadingOn(true);
+        QVERIFY(guiDoc->isPbrShadingOn());
+        QCOMPARE(pbrSignalCount, 1);
+        QVERIFY(pbrSignalLast);
+#if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
+        QCOMPARE(v3dView->ShadingModel(), Graphic3d_TypeOfShadingModel_Pbr);
+#endif
+
+        guiDoc->setPbrShadingOn(false);
+        QVERIFY(!guiDoc->isPbrShadingOn());
+        QCOMPARE(pbrSignalCount, 2);
+        QVERIFY(!pbrSignalLast);
+#if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
+        QCOMPARE(v3dView->ShadingModel(), Graphic3d_TypeOfShadingModel_Phong);
+#endif
+        connPbr.disconnect();
+
+        // Dynamic LOD
+        QVERIFY(guiDoc->graphicsObjectCount() >= 1);
+        const Standard_Integer origMsaa = v3dView->ChangeRenderingParams().NbMsaaSamples;
+        const Standard_Boolean origAA = v3dView->ChangeRenderingParams().IsAntialiasingEnabled;
+        const size_t origThreshold = guiDoc->dynamicLodObjectThreshold();
+        auto restoreLod = gsl::finally([&] {
+            guiDoc->setDynamicLodActive(false);
+            guiDoc->setDynamicLodObjectThreshold(origThreshold);
+            guiDoc->setDynamicLodEnabled(true);
+            v3dView->ChangeRenderingParams().NbMsaaSamples = origMsaa;
+            v3dView->ChangeRenderingParams().IsAntialiasingEnabled = origAA;
+        });
+
+        v3dView->ChangeRenderingParams().NbMsaaSamples = 4;
+        v3dView->ChangeRenderingParams().IsAntialiasingEnabled = Standard_True;
+
+        guiDoc->setDynamicLodEnabled(true);
+        guiDoc->setDynamicLodObjectThreshold(1);
+        guiDoc->setDynamicLodActive(true);
+        QVERIFY(guiDoc->isDynamicLodActive());
+        QCOMPARE(v3dView->ChangeRenderingParams().NbMsaaSamples, 0);
+        QCOMPARE(v3dView->ChangeRenderingParams().IsAntialiasingEnabled, Standard_False);
+        QCOMPARE(v3dView->ChangeRenderingParams().ToEnableDepthPrepass, Standard_True);
+
+        guiDoc->setDynamicLodActive(false);
+        QVERIFY(!guiDoc->isDynamicLodActive());
+        QCOMPARE(v3dView->ChangeRenderingParams().NbMsaaSamples, 4);
+        QCOMPARE(v3dView->ChangeRenderingParams().IsAntialiasingEnabled, Standard_True);
+
+        // Threshold above object count prevents activation
+        guiDoc->setDynamicLodObjectThreshold(guiDoc->graphicsObjectCount() + 100);
+        guiDoc->setDynamicLodActive(true);
+        QVERIFY(!guiDoc->isDynamicLodActive());
+    }
+
+    // 6. WidgetMeasure PMI pinning (pinCurrentMeasurement persists across setMeasureOn(false), clearPinnedMeasurements resets)
+    {
+        auto countDisplayed = [&]() -> int {
+            int count = 0;
+            guiDoc->graphicsScene()->foreachDisplayedObject([&](const GraphicsObjectPtr&) { ++count; });
+            return count;
+        };
+
+        widgetDoc->setMeasureOn(true);
+        QApplication::processEvents();
+        QVERIFY(widgetDoc->isMeasureOn());
+
+        auto* widgetMeasure = widgetDoc->findChild<WidgetMeasure*>();
+        QVERIFY(widgetMeasure != nullptr);
+        auto* comboType = widgetMeasure->findChild<QComboBox*>(QStringLiteral("combo_MeasureType"));
+        auto* btnPin = widgetMeasure->findChild<QPushButton*>(QStringLiteral("btn_Pin"));
+        auto* btnClearPinned = widgetMeasure->findChild<QPushButton*>(QStringLiteral("btn_ClearPinned"));
+        QVERIFY(comboType && btnPin && btnClearPinned);
+        QCOMPARE(widgetMeasure->pinnedMeasurementCount(), 0);
+        QVERIFY(!btnPin->isEnabled());
+        QVERIFY(!btnClearPinned->isEnabled());
+
+        comboType->setCurrentIndex(7); // MeasureType::Area
+        QApplication::processEvents();
+
+        guiDoc->setViewCameraOrientation(V3d_Zpos, GuiDocument::ViewOrientationFlag_FitAll);
+        QVERIFY(QTest::qWaitFor([&] { return !guiDoc->viewCameraAnimation()->isRunning(); }, 2500));
+        widgetDoc->view()->redraw();
+        viewWidget->update();
+        QTest::qWait(60);
+
+        const int displayedBaseline = countDisplayed();
+        const std::optional<gp_Pnt> topWedgeCenter = findPlanarFaceWorldCentroid(fx.doc, wedgeNode, gp_Dir(0., 0., 1.));
+        QVERIFY(topWedgeCenter.has_value());
+        Standard_Integer pxTop = 0, pyTop = 0;
+        v3dView->Convert(topWedgeCenter->X(), topWedgeCenter->Y(), topWedgeCenter->Z(), pxTop, pyTop);
+        const QPoint clickTop(std::lround(pxTop / dpr), std::lround(pyTop / dpr));
+        QMouseEvent moveTop(QEvent::MouseMove, QPointF(clickTop), viewWidget->mapToGlobal(clickTop), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(viewWidget, &moveTop);
+        QApplication::processEvents();
+        QTest::mouseClick(viewWidget, Qt::LeftButton, Qt::NoModifier, clickTop);
+        QApplication::processEvents();
+
+        QVERIFY(!widgetMeasure->copyableText().isEmpty());
+        QVERIFY(btnPin->isEnabled());
+        const int displayedWithActive = countDisplayed();
+        QVERIFY(displayedWithActive > displayedBaseline);
+
+        // Pin active measurement to 3D
+        widgetMeasure->pinCurrentMeasurement();
+        QApplication::processEvents();
+        QCOMPARE(widgetMeasure->pinnedMeasurementCount(), 1);
+        QVERIFY(!btnPin->isEnabled());
+        QVERIFY(btnClearPinned->isEnabled());
+        QVERIFY(btnClearPinned->text().contains(QStringLiteral("(1)")));
+        QCOMPARE(countDisplayed(), displayedWithActive);
+
+        // Closing/exiting Measure mode must keep pinned 3D annotation visible
+        widgetDoc->setMeasureOn(false);
+        QApplication::processEvents();
+        QVERIFY(!widgetDoc->isMeasureOn());
+        QCOMPARE(widgetMeasure->pinnedMeasurementCount(), 1);
+        QCOMPARE(countDisplayed(), displayedWithActive);
+
+        // Clearing pinned removes AIS display and resets count to 0
+        widgetMeasure->clearPinnedMeasurements();
+        QApplication::processEvents();
+        QCOMPARE(widgetMeasure->pinnedMeasurementCount(), 0);
+        QVERIFY(!btnClearPinned->isEnabled());
+        QCOMPARE(countDisplayed(), displayedBaseline);
+    }
+
+    // 7. DialogInterference translucent clash X-ray (0.75 transparency on clash parts, restored on clearHighlights/close)
+    {
+        fx.guiApp->selectionModel()->clear();
+        QApplication::processEvents();
+
+        DialogInterference dlgInter(guiDoc, nullptr, fx.mainWindow.get());
+        dlgInter.show();
+        QVERIFY(QTest::qWaitFor([&] { return dlgInter.results().size() == 1; }, 4000));
+
+        const TreeNodeId clashNodeA = dlgInter.results().front().nodeIdA;
+        const TreeNodeId clashNodeB = dlgInter.results().front().nodeIdB;
+        QVERIFY(clashNodeA != 0 && clashNodeB != 0);
+
+        auto* checkTranslucent = dlgInter.findChild<QCheckBox*>();
+        QVERIFY(checkTranslucent != nullptr);
+        QVERIFY(checkTranslucent->isChecked());
+
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.75) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.75) < 1e-3);
+
+        // Unchecking restores 0.0; rechecking re-applies 0.75
+        checkTranslucent->setChecked(false);
+        QApplication::processEvents();
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.0) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.0) < 1e-3);
+
+        checkTranslucent->setChecked(true);
+        QApplication::processEvents();
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.75) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.75) < 1e-3);
+
+        // clearHighlights() restores transparency to 0.0
+        dlgInter.clearHighlights();
+        QApplication::processEvents();
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.0) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.0) < 1e-3);
+
+        // Re-apply via toggle off/on and verify close() also restores transparency to 0.0
+        checkTranslucent->setChecked(false);
+        checkTranslucent->setChecked(true);
+        QApplication::processEvents();
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.75) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.75) < 1e-3);
+
+        dlgInter.close();
+        QApplication::processEvents();
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeA) - 0.0) < 1e-3);
+        QVERIFY(std::abs(guiDoc->nodeTransparency(clashNodeB) - 0.0) < 1e-3);
+    }
 }
 
 } // namespace Mayo

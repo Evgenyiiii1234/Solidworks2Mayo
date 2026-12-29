@@ -77,6 +77,7 @@ private:
 
     void updateControlsActivation();
     void updateCurrentPage();
+    void updateWindowTitle();
     void applyShortcutSettings();
 
     IWidgetMainPage* widgetMainPage(IAppContext::Page page) const;
@@ -95,6 +96,7 @@ private:
     std::vector<std::function<void()>> m_onCloseCallbacks;
     SignalConnectionHandle m_connGuiDocAdded;
     SignalConnectionHandle m_connGuiDocErased;
+    SignalConnectionHandle m_connDocNameChanged;
     SignalConnectionHandle m_connSettingsChanged;
 };
 

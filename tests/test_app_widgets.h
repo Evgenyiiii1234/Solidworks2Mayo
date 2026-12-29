@@ -24,6 +24,7 @@ private slots:
     void AssemblyInspectionAndContextMenu_test();
     void EngineeringEvaluationUi_test();
     void ExternalToolsHotReloadAndScreenshot_test();
+    void V120_UiAndDesktop_test();
 };
 
 } // namespace Mayo

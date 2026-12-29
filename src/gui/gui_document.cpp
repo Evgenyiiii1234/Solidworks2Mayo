@@ -26,10 +26,14 @@
 #include <AIS_Trihedron.hxx>
 #include <Geom_Axis2Placement.hxx>
 #include <Graphic3d_GraphicDriver.hxx>
+#include <Graphic3d_TypeOfLightSource.hxx>
+#include <Graphic3d_TypeOfShadingModel.hxx>
 #include <MeshVS_Drawer.hxx>
 #include <MeshVS_DrawerAttribute.hxx>
 #include <MeshVS_Mesh.hxx>
 #include <Prs3d_ShadingAspect.hxx>
+#include <V3d_AmbientLight.hxx>
+#include <V3d_DirectionalLight.hxx>
 #include <V3d_TypeOfOrientation.hxx>
 #include <XCAFPrs_AISObject.hxx>
 
@@ -881,6 +885,155 @@ void GuiDocument::setAutoPartColoring(bool on)
 
     m_gfxScene.redraw();
     this->signalAutoPartColoringChanged.send(m_isAutoPartColoringOn);
+}
+
+void GuiDocument::setPbrShadingOn(bool on)
+{
+    if (m_v3dView.IsNull() || on == m_isPbrShadingOn)
+        return;
+
+#if OCC_VERSION_HEX >= OCC_VERSION_CHECK(7, 4, 0)
+    const Graphic3d_TypeOfShadingModel shadingModel =
+        on ? Graphic3d_TypeOfShadingModel_Pbr : Graphic3d_TypeOfShadingModel_Phong;
+    m_v3dView->SetShadingModel(shadingModel);
+#endif
+
+    const OccHandle<V3d_Viewer>& viewer = m_gfxScene.v3dViewer();
+    if (!viewer.IsNull()) {
+        if (on) {
+            if (m_pbrSavedLightIntensities.empty()) {
+                for (const OccHandle<Graphic3d_CLight>& light : viewer->DefinedLights()) {
+                    if (!light.IsNull() && light != m_pbrFillLight)
+                        m_pbrSavedLightIntensities.emplace_back(light, light->Intensity());
+                }
+            }
+
+            bool hasAmbient = false;
+            bool hasDirectional = false;
+            for (const OccHandle<Graphic3d_CLight>& light : viewer->DefinedLights()) {
+                if (light.IsNull() || light == m_pbrFillLight)
+                    continue;
+
+                if (light->Type() == Graphic3d_TypeOfLightSource_Ambient) {
+                    hasAmbient = true;
+                    light->SetIntensity(1.2f);
+                    light->SetEnabled(Standard_True);
+                }
+                else if (light->Type() == Graphic3d_TypeOfLightSource_Directional) {
+                    hasDirectional = true;
+                    light->SetIntensity(3.0f);
+                    light->SetHeadlight(Standard_True);
+                    light->SetEnabled(Standard_True);
+                }
+            }
+
+            if (!hasAmbient) {
+                auto ambLight = makeOccHandle<V3d_AmbientLight>(Quantity_NOC_WHITE);
+                ambLight->SetIntensity(1.2f);
+                viewer->AddLight(ambLight);
+                viewer->SetLightOn(ambLight);
+            }
+            if (!hasDirectional) {
+                auto headLight = makeOccHandle<V3d_DirectionalLight>(
+                    gp_Dir(0.0, 0.0, -1.0), Quantity_NOC_WHITE, Standard_True
+                );
+                headLight->SetIntensity(3.0f);
+                viewer->AddLight(headLight);
+                viewer->SetLightOn(headLight);
+            }
+
+            if (m_pbrFillLight.IsNull()) {
+                auto fillLight = makeOccHandle<V3d_DirectionalLight>(
+                    gp_Dir(-0.45, 0.45, -0.77), Quantity_NOC_WHITE, Standard_True
+                );
+                fillLight->SetIntensity(1.4f);
+                m_pbrFillLight = fillLight;
+                viewer->AddLight(m_pbrFillLight);
+            }
+            m_pbrFillLight->SetEnabled(Standard_True);
+            viewer->SetLightOn(m_pbrFillLight);
+            viewer->UpdateLights();
+            m_v3dView->UpdateLights();
+        }
+        else {
+            for (const auto& [light, origIntensity] : m_pbrSavedLightIntensities) {
+                if (!light.IsNull())
+                    light->SetIntensity(origIntensity);
+            }
+            m_pbrSavedLightIntensities.clear();
+
+            if (!m_pbrFillLight.IsNull()) {
+                m_pbrFillLight->SetEnabled(Standard_False);
+                viewer->SetLightOff(m_pbrFillLight);
+            }
+            viewer->UpdateLights();
+            m_v3dView->UpdateLights();
+        }
+    }
+
+    m_isPbrShadingOn = on;
+    m_v3dView->Invalidate();
+    m_gfxScene.redraw(m_v3dView);
+    this->signalPbrShadingChanged.send(m_isPbrShadingOn);
+}
+
+void GuiDocument::setDynamicLodEnabled(bool on)
+{
+    if (m_dynamicLodEnabled == on)
+        return;
+
+    m_dynamicLodEnabled = on;
+    if (!on && m_isDynamicLodActive)
+        this->setDynamicLodActive(false);
+}
+
+void GuiDocument::setDynamicLodActive(bool active)
+{
+    if (m_v3dView.IsNull())
+        return;
+
+    if (active) {
+        if (!m_dynamicLodEnabled || m_isDynamicLodActive)
+            return;
+
+        if (this->graphicsObjectCount() < m_dynamicLodObjectThreshold)
+            return;
+
+        Graphic3d_RenderingParams& params = m_v3dView->ChangeRenderingParams();
+        m_lodSavedMsaaSamples = params.NbMsaaSamples;
+        m_lodSavedAntialiasing = params.IsAntialiasingEnabled != Standard_False;
+        m_lodSavedDepthPrepass = params.ToEnableDepthPrepass != Standard_False;
+        m_lodSavedFrustumCulling = params.FrustumCullingState;
+
+        params.NbMsaaSamples = 0;
+        params.IsAntialiasingEnabled = Standard_False;
+        params.ToEnableDepthPrepass = Standard_True;
+        params.FrustumCullingState = Graphic3d_RenderingParams::FrustumCulling_On;
+        m_isDynamicLodActive = true;
+    }
+    else {
+        if (!m_isDynamicLodActive)
+            return;
+
+        Graphic3d_RenderingParams& params = m_v3dView->ChangeRenderingParams();
+        params.NbMsaaSamples = m_lodSavedMsaaSamples;
+        params.IsAntialiasingEnabled = m_lodSavedAntialiasing ? Standard_True : Standard_False;
+        params.ToEnableDepthPrepass = m_lodSavedDepthPrepass ? Standard_True : Standard_False;
+        params.FrustumCullingState = m_lodSavedFrustumCulling;
+        m_isDynamicLodActive = false;
+
+        m_v3dView->Invalidate();
+        m_gfxScene.redraw(m_v3dView);
+    }
+}
+
+size_t GuiDocument::graphicsObjectCount() const
+{
+    size_t count = 0;
+    for (const GraphicsEntity& entity : m_vecGraphicsEntity)
+        count += entity.vecObject.size();
+
+    return count;
 }
 
 GuiDocument::CameraState GuiDocument::captureCameraState() const

@@ -31,6 +31,7 @@
 #include "mainwindow.h"
 #include "qtgui_utils.h"
 #include "qtopengl_utils.h"
+#include "single_instance.h"
 #include "theme.h"
 #include "widget_model_tree.h"
 #include "widget_model_tree_builder_mesh.h"
@@ -41,6 +42,7 @@
 #include <QtCore/QtDebug>
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtCore/QTranslator>
@@ -77,6 +79,7 @@ struct CommandLineArguments {
     bool includeDebugLogs = true;
     std::vector<FilePath> listFilepathToOpen;
     bool showSystemInformation = false;
+    bool forceNewWindow = false;
 };
 
 } // namespace
@@ -127,6 +130,12 @@ static CommandLineArguments processCommandLine()
     );
     cmdParser.addOption(cmdSysInfo);
 
+    const QCommandLineOption cmdNewWindow(
+        QStringList{ "new-window" },
+        Main::tr("Always launch a new application window instead of reusing an existing instance")
+    );
+    cmdParser.addOption(cmdNewWindow);
+
     cmdParser.addPositionalArgument(
         Main::tr("files"),
         Main::tr("Files to open at startup, optionally"),
@@ -154,6 +163,7 @@ static CommandLineArguments processCommandLine()
     args.includeDebugLogs = cmdParser.isSet(cmdDebugLogs);
 #endif
     args.showSystemInformation = cmdParser.isSet(cmdSysInfo);
+    args.forceNewWindow = cmdParser.isSet(cmdNewWindow);
 
     return args;
 }
@@ -289,14 +299,33 @@ static int runApp(QCoreApplication* qtApp)
 {
     const CommandLineArguments args = processCommandLine();
 
+    // Single-instance multi-tab reuse (skipped when --new-window, --system-info, or custom -s INI is used)
+    std::unique_ptr<SingleInstanceGuard> singleInstance;
+    if (!args.forceNewWindow && !args.showSystemInformation && args.filepathSettings.empty()) {
+        singleInstance = std::make_unique<SingleInstanceGuard>(QStringLiteral("Solidworks2Mayo_SingleInstance_v1"));
+        if (!singleInstance->tryAcquirePrimary()) {
+            QStringList filesToForward;
+            filesToForward.reserve(static_cast<int>(args.listFilepathToOpen.size()));
+            for (const FilePath& fp : args.listFilepathToOpen)
+                filesToForward.append(filepathTo<QString>(fp));
+            if (singleInstance->sendOpenFilesToPrimary(filesToForward))
+                return EXIT_SUCCESS;
+        }
+    }
+
     // Helper function: print critical message and exit application with code failure
     auto fnCriticalExit = [](const QString& msg) {
         qCritical().noquote() << msg;
         std::exit(EXIT_FAILURE);
     };
 
+    // Portable INI mode: if solidworks2mayo.ini sits next to mayo.exe and -s was not explicitly passed,
+    // load & save all settings directly to that portable INI instead of the Windows Registry
+    const QString portableIniQPath = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("solidworks2mayo.ini"));
+    const bool usePortableIni = args.filepathSettings.empty() && QFileInfo::exists(portableIniQPath);
+
     // Helper function: load application settings from INI file(if provided) otherwise use the
-    // application regular storage(eg registry on Windows)
+    // application regular storage(eg registry on Windows) or portable INI
     auto fnLoadAppSettings = [&](Settings* appSettings) {
         if (args.filepathSettings.empty()) {
             appSettings->load();
@@ -320,7 +349,10 @@ static int runApp(QCoreApplication* qtApp)
 
     // Initialize AppModule
     auto appModule = AppModule::get();
-    appModule->settings()->setStorage(std::make_unique<QSettingsStorage>());
+    if (usePortableIni)
+        appModule->settings()->setStorage(std::make_unique<QSettingsStorage>(portableIniQPath, QSettings::IniFormat));
+    else
+        appModule->settings()->setStorage(std::make_unique<QSettingsStorage>());
     appModule->setRecentFileThumbnailRecorder(&createGuiDocumentThumbnail);
     appModule->addLibraryInfo(
         IO::AssimpLib::strName(), IO::AssimpLib::strVersion(), IO::AssimpLib::strVersionDetails()
@@ -418,6 +450,27 @@ static int runApp(QCoreApplication* qtApp)
     });
 
     mainWindow.show();
+    if (singleInstance && singleInstance->isPrimary()) {
+        QObject::connect(
+            singleInstance.get(),
+            &SingleInstanceGuard::openFilesRequested,
+            &mainWindow,
+            [&mainWindow](const QStringList& filePaths) {
+                if (mainWindow.isMinimized())
+                    mainWindow.showNormal();
+                mainWindow.raise();
+                mainWindow.activateWindow();
+                std::vector<FilePath> listFp;
+                listFp.reserve(static_cast<size_t>(filePaths.size()));
+                for (const QString& p : filePaths) {
+                    if (!p.trimmed().isEmpty())
+                        listFp.push_back(filepathFrom(p));
+                }
+                if (!listFp.empty())
+                    mainWindow.openDocumentsFromList(listFp);
+            }
+        );
+    }
     if (!args.listFilepathToOpen.empty()) {
         QTimer::singleShot(0, qtApp, [&]{ mainWindow.openDocumentsFromList(args.listFilepathToOpen); });
     }

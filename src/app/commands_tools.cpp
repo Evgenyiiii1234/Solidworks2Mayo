@@ -11,10 +11,14 @@
 #include "../gui/gui_document.h"
 #include "../qtcommon/qstring_conv.h"
 #include "app_module.h"
+#include "dialog_bom.h"
+#include "dialog_command_palette.h"
+#include "dialog_geometry_diff.h"
 #include "dialog_inspect_xde.h"
 #include "dialog_interference.h"
 #include "dialog_mass_properties.h"
 #include "dialog_options.h"
+#include "dialog_print_dfm.h"
 #include "dialog_save_image_view.h"
 #include "external_tools.h"
 #include "qtwidgets_utils.h"
@@ -250,6 +254,126 @@ bool CommandCopyCleanScreenshot::getEnabledStatus() const
 {
     return this->app()->documentCount() != 0
            && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
+CommandGeometryDiff::CommandGeometryDiff(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Geometry Diff..."));
+    action->setToolTip(Command::tr("Compare active 3D model against another CAD file or two selected parts"));
+}
+
+void CommandGeometryDiff::execute()
+{
+    GuiDocument* guiDoc = this->currentGuiDocument();
+    if (!guiDoc)
+        return;
+
+    auto dlg = new DialogGeometryDiff(guiDoc, this->taskMgr(), this->widgetMain());
+    QtWidgetsUtils::asyncDialogExec(dlg);
+}
+
+bool CommandGeometryDiff::getEnabledStatus() const
+{
+    return this->app()->documentCount() != 0
+           && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
+CommandAssemblyBom::CommandAssemblyBom(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Assembly BOM..."));
+    action->setToolTip(Command::tr("Generate assembly Bill of Materials with dimensions, mass, and CSV/Markdown export"));
+}
+
+void CommandAssemblyBom::execute()
+{
+    GuiDocument* guiDoc = this->currentGuiDocument();
+    if (!guiDoc)
+        return;
+
+    auto dlg = new DialogBom(guiDoc, this->widgetMain());
+    QtWidgetsUtils::asyncDialogExec(dlg);
+}
+
+bool CommandAssemblyBom::getEnabledStatus() const
+{
+    return this->app()->documentCount() != 0
+           && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
+CommandPrintDfm::CommandPrintDfm(IAppContext* context)
+    : Command(context)
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("3D Print Pre-Check (DFM)..."));
+    action->setToolTip(Command::tr("Analyze overhang angles and preview printer build volume"));
+}
+
+void CommandPrintDfm::execute()
+{
+    GuiDocument* guiDoc = this->currentGuiDocument();
+    if (!guiDoc)
+        return;
+
+    auto dlg = new DialogPrintDfm(guiDoc, this->widgetMain());
+    QObject::connect(dlg, &DialogPrintDfm::sendToBambuStudioRequested, this, [this] {
+        GuiDocument* activeGuiDoc = this->currentGuiDocument();
+        if (!activeGuiDoc)
+            return;
+
+        const auto openOptions = [this] {
+            auto optDlg = new DialogOptions(AppModule::get()->settings(), this->widgetMain());
+            QtWidgetsUtils::asyncDialogExec(optDlg);
+        };
+        const ExternalToolResult res = ExternalTools::sendToBambuStudio(
+            this->context(),
+            activeGuiDoc,
+            AppModule::get()->properties()->bambuStudioExePath,
+            openOptions
+        );
+        if (res.ok && !res.message.isEmpty())
+            AppModule::get()->emitInfo(to_stdString(res.message));
+    });
+    QtWidgetsUtils::asyncDialogExec(dlg);
+}
+
+bool CommandPrintDfm::getEnabledStatus() const
+{
+    return this->app()->documentCount() != 0
+           && this->context()->currentPage() == IAppContext::Page::Documents;
+}
+
+CommandCommandPalette::CommandCommandPalette(
+        IAppContext* context,
+        CommandContainer* cmdContainer,
+        std::function<void(TreeNodeId)> fnOnPartSelected
+    )
+    : Command(context),
+      m_cmdContainer(cmdContainer),
+      m_fnOnPartSelected(std::move(fnOnPartSelected))
+{
+    auto action = this->createAction();
+    action->setText(Command::tr("Command Palette..."));
+    action->setToolTip(Command::tr("Quick search commands and assembly parts (Ctrl+K)"));
+    action->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+}
+
+void CommandCommandPalette::execute()
+{
+    if (!m_cmdContainer)
+        return;
+
+    auto dlg = new DialogCommandPalette(m_cmdContainer, this->currentGuiDocument(), this->widgetMain());
+    if (m_fnOnPartSelected) {
+        QObject::connect(dlg, &DialogCommandPalette::partSelected, this, [this](TreeNodeId nodeId) {
+            if (m_fnOnPartSelected)
+                m_fnOnPartSelected(nodeId);
+        });
+    }
+    QtWidgetsUtils::asyncDialogExec(dlg);
 }
 
 } // namespace Mayo

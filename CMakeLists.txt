@@ -5,15 +5,15 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-set(Mayo_VersionMajor 0)
-set(Mayo_VersionMinor 10)
+set(Mayo_VersionMajor 1)
+set(Mayo_VersionMinor 2)
 set(Mayo_VersionPatch 0)
 set(Mayo_Version ${Mayo_VersionMajor}.${Mayo_VersionMinor}.${Mayo_VersionPatch})
 
 project(
     mayo
     VERSION ${Mayo_Version}
-    DESCRIPTION "Solidworks2Mayo - SolidWorks-aligned opensource 3D CAD viewer and converter (based on Mayo)"
+    DESCRIPTION "Solidworks2Mayo - SolidWorks-aligned opensource 3D CAD viewer and converter (based on Mayo v0.10.0)"
     LANGUAGES CXX
 )
 
@@ -724,11 +724,14 @@ if(Mayo_BuildTests)
         ${MayoTests_HeaderFiles}
         ${MayoTests_SourceFiles}
         # src/measure
+        ${PROJECT_SOURCE_DIR}/src/measure/bom_exporter.cpp
+        ${PROJECT_SOURCE_DIR}/src/measure/geometry_diff.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/interference_detector.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_display.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_mass_properties.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_tool.cpp
         ${PROJECT_SOURCE_DIR}/src/measure/measure_tool_brep.cpp
+        ${PROJECT_SOURCE_DIR}/src/measure/print_dfm_analyzer.cpp
         # src/app
         ${PROJECT_SOURCE_DIR}/src/app/app_module.cpp
         ${PROJECT_SOURCE_DIR}/src/app/app_module_properties.cpp

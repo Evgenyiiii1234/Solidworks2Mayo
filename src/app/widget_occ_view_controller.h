@@ -38,6 +38,16 @@ public:
     void setRotationDamping(double damping) override;
     void stopRotationDamping();
 
+    bool isMouseGesturesEnabled() const { return m_mouseGesturesEnabled; }
+    void setMouseGesturesEnabled(bool on);
+
+signals:
+    void dynamicActionActiveChanged(bool active);
+    void rightDragGestureStarted(const QPoint& anchorPos);
+    void rightDragGestureMoved(const QPoint& currentPos);
+    void rightDragGestureFinished(const QPoint& endPos);
+    void rightDragGestureCancelled();
+
 protected:
     void redrawView() override;
 
@@ -50,6 +60,7 @@ private:
 
     void setViewCursor(const QCursor& cursor);
     void releaseViewKeyboard();
+    void cancelRightDragGesture();
 
     std::unique_ptr<IRubberBand> createRubberBand() override;
     struct RubberBand;
@@ -137,6 +148,14 @@ private:
     double m_dampingVelX = 0.0;
     double m_dampingVelY = 0.0;
     bool m_hasRotationDragMoved = false;
+
+    bool m_dynamicLodSignaled = false;
+    bool m_mouseGesturesEnabled = true;
+    bool m_rmbPressed = false;
+    bool m_rmbGestureActive = false;
+    bool m_suppressNextContextMenu = false;
+    bool m_ignoreNextRightRelease = false;
+    QPoint m_rmbPressPos;
 };
 
 } // namespace Mayo

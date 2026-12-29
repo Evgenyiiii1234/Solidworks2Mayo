@@ -11,8 +11,10 @@
 #include "../measure/interference_detector.h"
 
 #include <QtWidgets/QDialog>
+#include <unordered_map>
 #include <vector>
 
+class QCheckBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -46,6 +48,9 @@ private:
     void onDetectionFinished(std::vector<InterferenceResult> results);
     void onResultRowClicked(int row);
     void createHighlightOverlays();
+    void applyInterferingPartTranslucency();
+    void restorePartTranslucency();
+    void onTranslucencyToggled(bool checked);
 
     GuiDocument* m_guiDoc = nullptr;
     TaskManager* m_taskMgr = nullptr;
@@ -53,6 +58,7 @@ private:
 
     QRadioButton* m_radioSelected = nullptr;
     QRadioButton* m_radioFullAssembly = nullptr;
+    QCheckBox* m_checkTranslucent = nullptr;
     QPushButton* m_btnRun = nullptr;
     QPushButton* m_btnCancel = nullptr;
     QPushButton* m_btnClearHighlights = nullptr;
@@ -62,6 +68,7 @@ private:
 
     std::vector<InterferenceResult> m_results;
     std::vector<GraphicsObjectPtr> m_overlayObjects;
+    std::unordered_map<TreeNodeId, double> m_savedPartTransparency;
 
     SignalConnectionHandle m_connTaskProgress;
     SignalConnectionHandle m_connTaskStep;

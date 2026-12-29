@@ -85,6 +85,7 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
 
     // Graphics
     this->screenshotBackground.mutableEnumeration().changeTrContext(AppModuleProperties::textIdContext());
+    this->mouseGestureDirections.mutableEnumeration().changeTrContext(AppModuleProperties::textIdContext());
     settings->addSetting(&this->navigationStyle, groupId_graphics);
     settings->addSetting(&this->viewCubeCorner, groupId_graphics);
     settings->addSetting(&this->defaultShowOriginTrihedron, groupId_graphics);
@@ -97,6 +98,10 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
     this->rotationDamping.setSingleStep(0.05);
     this->rotationDamping.setConstraintsEnabled(true);
     settings->addSetting(&this->screenshotBackground, groupId_graphics);
+    settings->addSetting(&this->pbrShading, groupId_graphics);
+    settings->addSetting(&this->dynamicRotationLod, groupId_graphics);
+    settings->addSetting(&this->mouseGesturesEnabled, groupId_graphics);
+    settings->addSetting(&this->mouseGestureDirections, groupId_graphics);
     // -- Clip planes
     settings->addSetting(&this->clipPlanesCappingOn, sectionId_graphicsClipPlanes);
     settings->addSetting(&this->clipPlanesCappingHatchOn, sectionId_graphicsClipPlanes);
@@ -122,6 +127,7 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
     settings->addSetting(&this->shortcutNormalTo, groupId_shortcuts);
     settings->addSetting(&this->shortcutFitAll, groupId_shortcuts);
     settings->addSetting(&this->shortcutCopyScreenshot, groupId_shortcuts);
+    settings->addSetting(&this->shortcutCommandPalette, groupId_shortcuts);
 
     // External Tools
     settings->addSetting(&this->solidWorksExePath, groupId_externalTools);
@@ -153,6 +159,10 @@ AppModuleProperties::AppModuleProperties(Settings* settings)
         this->zoomToCursor.setValue(false);
         this->rotationDamping.setValue(0.0);
         this->screenshotBackground.setValue(ScreenshotBackground::White);
+        this->pbrShading.setValue(false);
+        this->dynamicRotationLod.setValue(true);
+        this->mouseGesturesEnabled.setValue(true);
+        this->mouseGestureDirections.setValue(MouseGestureDirections::Four);
     });
     settings->addResetFunction(groupId_meshing, [this]{
         this->meshingQuality.setValue(BRepMeshQuality::Normal);
@@ -277,6 +287,8 @@ void AppModuleProperties::retranslate()
     // Graphics
     [[maybe_unused]] const auto idBgWhite = textId("White");
     [[maybe_unused]] const auto idBgTransparent = textId("Transparent");
+    [[maybe_unused]] const auto idGestureFour = textId("Four");
+    [[maybe_unused]] const auto idGestureEight = textId("Eight");
     this->navigationStyle.setDescription(
         textIdTr("3D view manipulation shortcuts configuration to mimic other common CAD applications")
     );
@@ -295,6 +307,18 @@ void AppModuleProperties::retranslate()
     );
     this->screenshotBackground.setDescription(
         textIdTr("Background used when copying a clean UI-free 3D viewport screenshot to the clipboard")
+    );
+    this->pbrShading.setDescription(
+        textIdTr("Use physically-based rendering (PBR) metallic-roughness shading in the 3D viewport")
+    );
+    this->dynamicRotationLod.setDescription(
+        textIdTr("Temporarily disable anti-aliasing during 3D rotation, pan, and zoom on large assemblies to keep frame rates smooth")
+    );
+    this->mouseGesturesEnabled.setDescription(
+        textIdTr("Enable SolidWorks-style right-mouse-drag radial gesture wheel in the 3D viewport")
+    );
+    this->mouseGestureDirections.setDescription(
+        textIdTr("Number of directional commands on the right-mouse gesture wheel (4 or 8 directions)")
     );
 
     // -- Graphics/ClipPlanes
@@ -349,6 +373,9 @@ void AppModuleProperties::retranslate()
     this->shortcutCopyScreenshot.setDescription(
         textIdTr("Shortcut to copy a clean UI-free 3D viewport screenshot to clipboard (e.g. Ctrl+Shift+C)")
     );
+    this->shortcutCommandPalette.setDescription(
+        textIdTr("Shortcut to open the quick Command & Part Palette (e.g. Ctrl+K)")
+    );
 
     // External Tools
     this->solidWorksExePath.setDescription(
@@ -382,6 +409,9 @@ void AppModuleProperties::onPropertyChanged(Property* prop)
         this->meshingAngularDeflection.setEnabled(isUserDefined);
         this->meshingRelative.setEnabled(isUserDefined);
     }
+    else if (prop == &this->mouseGesturesEnabled) {
+        this->mouseGestureDirections.setEnabled(this->mouseGesturesEnabled.value());
+    }
     else if (!m_updatingShortcuts && prop == &this->shortcutPreset) {
         const ShortcutPreset preset = this->shortcutPreset.value();
         if (preset == ShortcutPreset::Solidworks2Mayo || preset == ShortcutPreset::StandardSolidWorks)
@@ -396,7 +426,8 @@ void AppModuleProperties::onPropertyChanged(Property* prop)
         || prop == &this->shortcutToggleSection
         || prop == &this->shortcutNormalTo
         || prop == &this->shortcutFitAll
-        || prop == &this->shortcutCopyScreenshot))
+        || prop == &this->shortcutCopyScreenshot
+        || prop == &this->shortcutCommandPalette))
     {
         if (this->shortcutPreset.value() != ShortcutPreset::Custom) {
             m_updatingShortcuts = true;
@@ -422,6 +453,7 @@ void AppModuleProperties::applyShortcutPreset(ShortcutPreset preset)
         this->shortcutNormalTo.setValue("Ctrl+8");
         this->shortcutFitAll.setValue("F");
         this->shortcutCopyScreenshot.setValue("Ctrl+Shift+C");
+        this->shortcutCommandPalette.setValue("Ctrl+K");
     }
     else {
         this->shortcutMeasure.setValue("Ctrl+F");
@@ -433,6 +465,7 @@ void AppModuleProperties::applyShortcutPreset(ShortcutPreset preset)
         this->shortcutNormalTo.setValue("Space");
         this->shortcutFitAll.setValue("");
         this->shortcutCopyScreenshot.setValue("Ctrl+Shift+C");
+        this->shortcutCommandPalette.setValue("Ctrl+K");
     }
     m_updatingShortcuts = false;
 }

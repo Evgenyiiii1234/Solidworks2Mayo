@@ -23,6 +23,7 @@
 #include <QtCore/QTimer>
 #include <QtGui/QCloseEvent>
 #include <QtWidgets/QAbstractItemView>
+#include <QtWidgets/QCheckBox>
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QGroupBox>
 #include <QtWidgets/QHBoxLayout>
@@ -53,9 +54,10 @@ DialogInterference::DialogInterference(
 
     auto* mainLayout = new QVBoxLayout(this);
 
-    // Scope group
+    // Scope & options group
     auto* grpScope = new QGroupBox(tr("Detection Scope"), this);
-    auto* layoutScope = new QHBoxLayout(grpScope);
+    auto* layoutScopeOuter = new QVBoxLayout(grpScope);
+    auto* layoutScope = new QHBoxLayout;
     m_radioSelected = new QRadioButton(tr("Selected Parts"), grpScope);
     m_radioFullAssembly = new QRadioButton(tr("Full Assembly"), grpScope);
     m_btnRun = new QPushButton(tr("Check Interference"), grpScope);
@@ -67,6 +69,11 @@ DialogInterference::DialogInterference(
     layoutScope->addStretch(1);
     layoutScope->addWidget(m_btnRun);
     layoutScope->addWidget(m_btnCancel);
+    layoutScopeOuter->addLayout(layoutScope);
+
+    m_checkTranslucent = new QCheckBox(tr("Make interfering parts translucent"), grpScope);
+    m_checkTranslucent->setChecked(true);
+    layoutScopeOuter->addWidget(m_checkTranslucent);
     mainLayout->addWidget(grpScope);
 
     // Progress & Status
@@ -106,6 +113,7 @@ DialogInterference::DialogInterference(
     QObject::connect(m_btnCancel, &QPushButton::clicked, this, [this] {
         this->cancelDetection(true);
     });
+    QObject::connect(m_checkTranslucent, &QCheckBox::toggled, this, &DialogInterference::onTranslucencyToggled);
     QObject::connect(m_btnClearHighlights, &QPushButton::clicked, this, &DialogInterference::clearHighlights);
     QObject::connect(m_tableResults, &QTableWidget::cellClicked, this, [this](int row, int) {
         this->onResultRowClicked(row);
@@ -132,7 +140,10 @@ DialogInterference::DialogInterference(
                 [this](GuiDocument* erased) {
                     if (erased == m_guiDoc) {
                         this->cancelDetection();
-                        this->clearHighlights();
+                        m_savedPartTransparency.clear();
+                        m_overlayObjects.clear();
+                        if (m_btnClearHighlights)
+                            m_btnClearHighlights->setEnabled(false);
                         m_guiDoc = nullptr;
                     }
                 }
@@ -191,6 +202,7 @@ void DialogInterference::cancelDetection(bool updateStatus)
 
 void DialogInterference::clearHighlights()
 {
+    this->restorePartTranslucency();
     if (m_guiDoc && !m_overlayObjects.empty()) {
         GraphicsScene* gfxScene = m_guiDoc->graphicsScene();
         if (gfxScene) {
@@ -368,8 +380,82 @@ void DialogInterference::createHighlightOverlays()
         m_overlayObjects.push_back(aisOverlay);
     }
 
-    m_btnClearHighlights->setEnabled(!m_overlayObjects.empty());
+    if (m_checkTranslucent && m_checkTranslucent->isChecked())
+        this->applyInterferingPartTranslucency();
+
+    m_btnClearHighlights->setEnabled(!m_overlayObjects.empty() || !m_savedPartTransparency.empty());
     gfxScene->redraw();
+}
+
+void DialogInterference::applyInterferingPartTranslucency()
+{
+    if (!m_guiDoc || m_guiDoc->document().IsNull() || m_results.empty())
+        return;
+
+    if (!m_checkTranslucent || !m_checkTranslucent->isChecked())
+        return;
+
+    GraphicsScene* gfxScene = m_guiDoc->graphicsScene();
+    auto fnApplyForNode = [this](TreeNodeId nodeId) {
+        if (nodeId == 0)
+            return;
+
+        if (m_savedPartTransparency.find(nodeId) == m_savedPartTransparency.end())
+            m_savedPartTransparency.emplace(nodeId, m_guiDoc->nodeTransparency(nodeId));
+
+        m_guiDoc->setNodeTransparency(nodeId, 0.75);
+    };
+
+    {
+        std::unique_ptr<GraphicsSceneRedrawBlocker> redrawBlocker;
+        if (gfxScene)
+            redrawBlocker = std::make_unique<GraphicsSceneRedrawBlocker>(gfxScene);
+
+        for (const InterferenceResult& res : m_results) {
+            fnApplyForNode(res.nodeIdA);
+            fnApplyForNode(res.nodeIdB);
+        }
+    }
+
+    if (gfxScene)
+        gfxScene->redraw();
+}
+
+void DialogInterference::restorePartTranslucency()
+{
+    if (m_savedPartTransparency.empty())
+        return;
+
+    if (m_guiDoc && !m_guiDoc->document().IsNull()) {
+        GraphicsScene* gfxScene = m_guiDoc->graphicsScene();
+        {
+            std::unique_ptr<GraphicsSceneRedrawBlocker> redrawBlocker;
+            if (gfxScene)
+                redrawBlocker = std::make_unique<GraphicsSceneRedrawBlocker>(gfxScene);
+
+            for (const auto& [nodeId, origTransp] : m_savedPartTransparency)
+                m_guiDoc->setNodeTransparency(nodeId, origTransp);
+        }
+
+        if (gfxScene)
+            gfxScene->redraw();
+    }
+
+    m_savedPartTransparency.clear();
+}
+
+void DialogInterference::onTranslucencyToggled(bool checked)
+{
+    if (checked) {
+        if (!m_results.empty())
+            this->applyInterferingPartTranslucency();
+    }
+    else {
+        this->restorePartTranslucency();
+    }
+
+    if (m_btnClearHighlights)
+        m_btnClearHighlights->setEnabled(!m_overlayObjects.empty() || !m_savedPartTransparency.empty());
 }
 
 void DialogInterference::onResultRowClicked(int row)

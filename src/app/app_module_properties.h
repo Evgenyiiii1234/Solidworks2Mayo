@@ -39,6 +39,11 @@ enum class ScreenshotBackground {
     Transparent
 };
 
+enum class MouseGestureDirections {
+    Four,
+    Eight
+};
+
 enum class ShortcutPreset {
     Solidworks2Mayo,
     StandardSolidWorks,
@@ -100,6 +105,11 @@ public:
     PropertyBool zoomToCursor{ this, textId("zoomToCursor") };
     PropertyDouble rotationDamping{ this, textId("rotationDamping") };
     PropertyEnum<ScreenshotBackground> screenshotBackground{ this, textId("screenshotBackground") };
+    PropertyBool pbrShading{ this, textId("pbrShading") };
+    PropertyBool dynamicRotationLod{ this, textId("dynamicRotationLod") };
+    PropertyBool mouseGesturesEnabled{ this, textId("mouseGesturesEnabled") };
+    using MouseGestureDirections = Mayo::MouseGestureDirections;
+    PropertyEnum<MouseGestureDirections> mouseGestureDirections{ this, textId("mouseGestureDirections") };
     // -- Graphics/ClipPlanes
     PropertyBool clipPlanesCappingOn{ this, textId("cappingOn") };
     PropertyBool clipPlanesCappingHatchOn{ this, textId("cappingHatchOn") };
@@ -122,6 +132,7 @@ public:
     PropertyString shortcutNormalTo{ this, textId("shortcutNormalTo") };
     PropertyString shortcutFitAll{ this, textId("shortcutFitAll") };
     PropertyString shortcutCopyScreenshot{ this, textId("shortcutCopyScreenshot") };
+    PropertyString shortcutCommandPalette{ this, textId("shortcutCommandPalette") };
     // External Tools
     PropertyFilePath solidWorksExePath{ this, textId("solidWorksExePath") };
     PropertyFilePath bambuStudioExePath{ this, textId("bambuStudioExePath") };

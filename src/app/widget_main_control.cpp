@@ -631,6 +631,12 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
     widgetCtrl->setInvertWheelZoom(appProps->invertWheelZoom);
     widgetCtrl->setZoomToCursor(appProps->zoomToCursor);
     widgetCtrl->setRotationDamping(appProps->rotationDamping);
+    guiDoc->setPbrShadingOn(appProps->pbrShading);
+    guiDoc->setDynamicLodEnabled(appProps->dynamicRotationLod);
+    widget->configureMouseGestures(
+        appProps->mouseGesturesEnabled,
+        appProps->mouseGestureDirections == MouseGestureDirections::Eight
+    );
     if (appProps->defaultShowOriginTrihedron) {
         guiDoc->toggleOriginTrihedronVisibility();
         gfxScene->redraw();
@@ -650,6 +656,16 @@ void WidgetMainControl::onGuiDocumentAdded(GuiDocument* guiDoc)
                 widgetCtrl->setZoomToCursor(appProps->zoomToCursor);
             else if (setting == &appProps->rotationDamping)
                 widgetCtrl->setRotationDamping(appProps->rotationDamping);
+            else if (setting == &appProps->pbrShading)
+                guiDoc->setPbrShadingOn(appProps->pbrShading);
+            else if (setting == &appProps->dynamicRotationLod)
+                guiDoc->setDynamicLodEnabled(appProps->dynamicRotationLod);
+            else if (setting == &appProps->mouseGesturesEnabled || setting == &appProps->mouseGestureDirections) {
+                widget->configureMouseGestures(
+                    appProps->mouseGesturesEnabled,
+                    appProps->mouseGestureDirections == MouseGestureDirections::Eight
+                );
+            }
         }
     );
     QObject::connect(widget, &WidgetGuiDocument::locateInModelTreeRequested, this, [this](const DocumentTreeNode& node) {

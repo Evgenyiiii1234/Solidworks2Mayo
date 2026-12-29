@@ -41,6 +41,10 @@ private slots:
     void BRepMassProperties_test();
     void MeasureToolBRep_HolesAndDeltas_test();
     void InterferenceDetector_test();
+    void InterferenceDetector_parallel_test();
+    void GeometryDiff_test();
+    void BomExporter_test();
+    void PrintDfmAnalyzer_test();
 };
 
 } // namespace Mayo

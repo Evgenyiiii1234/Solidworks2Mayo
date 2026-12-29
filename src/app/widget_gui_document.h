@@ -33,6 +33,7 @@ class WidgetClipPlanes;
 class WidgetExplodeAssembly;
 class WidgetGrid;
 class WidgetMeasure;
+class WidgetMouseGesture;
 
 // QWidget providing user-interaction with a GuiDocument object
 class WidgetGuiDocument : public QWidget {
@@ -66,6 +67,8 @@ public:
     void toggleSelectionVisibility();
     void normalTo();
     void showContextMenuAt(const QPoint& globalPos, bool fromModelTree = false);
+    void configureMouseGestures(bool enabled, bool eightDirections);
+    void focusAndZoomToNode(TreeNodeId nodeId);
 
     static std::vector<TreeNodeId> selectedDocumentNodeIds(const GuiDocument* guiDoc);
 
@@ -123,6 +126,7 @@ private:
     WidgetExplodeAssembly* m_widgetExplodeAsm = nullptr;
     WidgetGrid* m_widgetGrid = nullptr;
     WidgetMeasure* m_widgetMeasure = nullptr;
+    WidgetMouseGesture* m_widgetMouseGesture = nullptr;
     QRect m_rectControls;
 
     ButtonFlat* m_btnFitAll = nullptr;

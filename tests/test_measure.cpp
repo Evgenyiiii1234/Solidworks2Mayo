@@ -12,34 +12,43 @@
 #include "../src/base/geom_utils.h"
 #include "../src/base/io_system.h"
 #include "../src/base/math_const.h"
+#include "../src/base/task_manager.h"
 #include "../src/base/task_progress.h"
 #include "../src/base/unit_system.h"
 #include "../src/base/xcaf.h"
 #include "../src/io_occ/io_occ.h"
 #include "../src/io_occ/io_occ_stl.h"
+#include "../src/measure/bom_exporter.h"
+#include "../src/measure/geometry_diff.h"
 #include "../src/measure/interference_detector.h"
 #include "../src/measure/measure_display.h"
 #include "../src/measure/measure_mass_properties.h"
 #include "../src/measure/measure_tool_brep.h"
+#include "../src/measure/print_dfm_analyzer.h"
 #include "../qtcommon/qstring_conv.h"
 
 #include <AIS_Shape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <Bnd_Box.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
 #include <GC_MakeCircle.hxx>
 #include <GC_MakeEllipse.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pln.hxx>
 
+#include <QtCore/QStringList>
 #include <QtCore/QtDebug>
 #include <cmath>
 
@@ -491,6 +500,285 @@ void TestMeasure::InterferenceDetector_test()
     QVERIFY(std::abs(hit.volumeMm3 - 3000.0) < 1e-1);
     QVERIFY(!hit.intersectionShape.IsNull());
     QVERIFY(!hit.bndBox.IsVoid());
+}
+
+void TestMeasure::InterferenceDetector_parallel_test()
+{
+    // Build 6 solid boxes yielding 7 broad-phase candidate pairs (6 volumetric clashes + 1 tangent zero-overlap pair)
+    // All 6 overlap volumes are strictly distinct to validate deterministic descending-volume sorting across threads:
+    //   (1,2): 10*20*20 = 4000 mm^3
+    //   (2,3): 15*10*20 = 3000 mm^3
+    //   (1,3):  5*10*20 = 1000 mm^3
+    //   (3,4):  9*10*10 =  900 mm^3
+    //   (2,4):  9* 2*10 =  180 mm^3
+    //   (1,4):  2* 2*10 =   40 mm^3
+    //   (5,6): face-touching at X=110 -> 0 mm^3 (must be excluded)
+    std::vector<InterferencePartInput> parts;
+    parts.push_back({ 1, "BoxA", BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.),     gp_Pnt(20., 20., 20.)).Shape() });
+    parts.push_back({ 2, "BoxB", BRepPrimAPI_MakeBox(gp_Pnt(10., 0., 0.),    gp_Pnt(30., 20., 20.)).Shape() });
+    parts.push_back({ 3, "BoxC", BRepPrimAPI_MakeBox(gp_Pnt(15., 10., 0.),   gp_Pnt(35., 30., 20.)).Shape() });
+    parts.push_back({ 4, "BoxD", BRepPrimAPI_MakeBox(gp_Pnt(18., 18., 0.),   gp_Pnt(27., 28., 10.)).Shape() });
+    parts.push_back({ 5, "BoxE", BRepPrimAPI_MakeBox(gp_Pnt(100., 0., 0.),   gp_Pnt(110., 10., 10.)).Shape() });
+    parts.push_back({ 6, "BoxF", BRepPrimAPI_MakeBox(gp_Pnt(110., 0., 0.),   gp_Pnt(120., 10., 10.)).Shape() });
+
+    TaskManager taskMgr;
+    std::vector<InterferenceResult> res1;
+    const TaskId runTaskId = taskMgr.newTask([&](TaskProgress* taskProg) {
+        res1 = InterferenceDetector::detect(parts, 1e-4, taskProg);
+    });
+    taskMgr.exec(runTaskId, TaskAutoDestroy::Off);
+    const std::vector<InterferenceResult> res2 = InterferenceDetector::detect(parts, 1e-4, nullptr);
+    QCOMPARE(taskMgr.progress(runTaskId), 100.0);
+    QCOMPARE(res1.size(), size_t(6));
+    QCOMPARE(res2.size(), size_t(6));
+
+    struct ExpectedClash {
+        TreeNodeId idA;
+        TreeNodeId idB;
+        double volumeMm3;
+    };
+    const ExpectedClash expected[] = {
+        { 1, 2, 4000.0 },
+        { 2, 3, 3000.0 },
+        { 1, 3, 1000.0 },
+        { 3, 4,  900.0 },
+        { 2, 4,  180.0 },
+        { 1, 4,   40.0 }
+    };
+
+    for (size_t i = 0; i < 6; ++i) {
+        QCOMPARE(res1[i].nodeIdA, expected[i].idA);
+        QCOMPARE(res1[i].nodeIdB, expected[i].idB);
+        QVERIFY(std::abs(res1[i].volumeMm3 - expected[i].volumeMm3) < 1e-1);
+        QVERIFY(!res1[i].intersectionShape.IsNull());
+        QVERIFY(!res1[i].bndBox.IsVoid());
+
+        // Determinism check across repeated parallel runs
+        QCOMPARE(res2[i].nodeIdA, res1[i].nodeIdA);
+        QCOMPARE(res2[i].nodeIdB, res1[i].nodeIdB);
+        QVERIFY(std::abs(res2[i].volumeMm3 - res1[i].volumeMm3) < 1e-4);
+
+        if (i > 0)
+            QVERIFY(res1[i - 1].volumeMm3 > res1[i].volumeMm3);
+    }
+
+    // Verify TaskProgress abort stops detection cleanly
+    std::vector<InterferenceResult> abortedResults;
+    const TaskId abortTaskId = taskMgr.newTask([&](TaskProgress* taskProg) {
+        abortedResults = InterferenceDetector::detect(parts, 1e-4, taskProg);
+    });
+    taskMgr.requestAbort(abortTaskId);
+    taskMgr.exec(abortTaskId, TaskAutoDestroy::Off);
+    QVERIFY(abortedResults.empty());
+}
+
+void TestMeasure::GeometryDiff_test()
+{
+    // 1. Null shape guard
+    const TopoDS_Shape baseBox = BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.), gp_Pnt(20., 10., 10.)).Shape();
+    const GeometryDiffResult invalidRes = GeometryDiff::compare(TopoDS_Shape{}, baseBox);
+    QVERIFY(!invalidRes.isValid);
+
+    // 2. Identical solids -> isIdentical == true, zero added/removed
+    const TopoDS_Shape sameBox = BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.), gp_Pnt(20., 10., 10.)).Shape();
+    const GeometryDiffResult identicalRes = GeometryDiff::compare(baseBox, sameBox);
+    QVERIFY(identicalRes.isValid);
+    QVERIFY(identicalRes.isIdentical);
+    QVERIFY(std::abs(identicalRes.baseVolumeMm3 - 2000.0) < 1e-2);
+    QVERIFY(std::abs(identicalRes.targetVolumeMm3 - 2000.0) < 1e-2);
+    QVERIFY(identicalRes.addedVolumeMm3 < 1e-4);
+    QVERIFY(identicalRes.removedVolumeMm3 < 1e-4);
+    QVERIFY(std::abs(identicalRes.unchangedVolumeMm3 - 2000.0) < 1e-2);
+    QVERIFY(std::abs(identicalRes.netDeltaVolumeMm3) < 1e-2);
+    QVERIFY(identicalRes.centroidShiftMm < 1e-4);
+    QVERIFY(identicalRes.addedShape.IsNull());
+    QVERIFY(identicalRes.removedShape.IsNull());
+    QVERIFY(!identicalRes.unchangedShape.IsNull());
+
+    // 3. Shifted & extended box:
+    //    base   = [0, 20] x [0, 10] x [0, 10]  -> vol 2000 mm^3, centroid (10, 5, 5)
+    //    target = [5, 35] x [0, 10] x [0, 10]  -> vol 3000 mm^3, centroid (20, 5, 5)
+    //    unchanged = [5, 20]  -> 1500 mm^3
+    //    removed   = [0, 5]   ->  500 mm^3
+    //    added     = [20, 35] -> 1500 mm^3
+    //    netDelta  = +1000 mm^3, centroidShift = 10.0 mm
+    const TopoDS_Shape modBox = BRepPrimAPI_MakeBox(gp_Pnt(5., 0., 0.), gp_Pnt(35., 10., 10.)).Shape();
+    TaskManager taskMgr;
+    GeometryDiffResult modRes;
+    const TaskId diffTaskId = taskMgr.newTask([&](TaskProgress* taskProg) {
+        modRes = GeometryDiff::compare(baseBox, modBox, 1e-4, taskProg);
+    });
+    taskMgr.exec(diffTaskId, TaskAutoDestroy::Off);
+    QCOMPARE(taskMgr.progress(diffTaskId), 100.0);
+    QVERIFY(modRes.isValid);
+    QVERIFY(!modRes.isIdentical);
+    QVERIFY(std::abs(modRes.baseVolumeMm3 - 2000.0) < 1e-2);
+    QVERIFY(std::abs(modRes.targetVolumeMm3 - 3000.0) < 1e-2);
+    QVERIFY(std::abs(modRes.addedVolumeMm3 - 1500.0) < 1e-2);
+    QVERIFY(std::abs(modRes.removedVolumeMm3 - 500.0) < 1e-2);
+    QVERIFY(std::abs(modRes.unchangedVolumeMm3 - 1500.0) < 1e-2);
+    QVERIFY(std::abs(modRes.netDeltaVolumeMm3 - 1000.0) < 1e-2);
+    QVERIFY(std::abs(modRes.centroidShiftMm - 10.0) < 1e-3);
+    QVERIFY(GeomUtils::equal(modRes.baseCentroid, gp_Pnt(10., 5., 5.), 1e-3));
+    QVERIFY(GeomUtils::equal(modRes.targetCentroid, gp_Pnt(20., 5., 5.), 1e-3));
+    QVERIFY(!modRes.addedShape.IsNull());
+    QVERIFY(!modRes.removedShape.IsNull());
+    QVERIFY(!modRes.unchangedShape.IsNull());
+}
+
+void TestMeasure::BomExporter_test()
+{
+    auto app = makeOccHandle<Application>();
+    IO::System ioSys;
+    ioSys.addFactoryReader(std::make_unique<IO::OccFactoryReader>());
+    IO::addPredefinedFormatProbes(&ioSys);
+    DocumentPtr doc = app->newDocument();
+    QVERIFY(ioSys.importInDocument().targetDocument(doc).withFilepath("tests/inputs/test_eval_assembly.step").execute());
+
+    const double densityAl = 2.70;
+    const BomTable bom = BomExporter::build(doc, densityAl);
+    QCOMPARE(bom.totalUniqueParts, 4);
+    QCOMPARE(bom.totalInstances, 4);
+    QCOMPARE(bom.entries.size(), size_t(4));
+    QVERIFY(std::abs(bom.densityGPerCm3 - densityAl) < 1e-6);
+    QVERIFY(bom.totalVolumeCm3 > 0.0);
+    QVERIFY(std::abs(bom.totalMassG - bom.totalVolumeCm3 * densityAl) < 1e-3);
+
+    const std::vector<std::string> expectedPartNames = {
+        "Block_Hole16_Overlap",
+        "Plate_Hole10_Overlap",
+        "Separated_ObliqueWedge",
+        "TouchBlock_ZeroOverlap"
+    };
+    for (size_t i = 0; i < expectedPartNames.size(); ++i) {
+        const BomEntry& e = bom.entries[i];
+        QCOMPARE(QString::fromStdString(e.partName), QString::fromStdString(expectedPartNames[i]));
+        QCOMPARE(e.quantity, 1);
+        QVERIFY(e.hasSolidVolume);
+        QVERIFY(e.lengthXmm > 0.0);
+        QVERIFY(e.lengthYmm > 0.0);
+        QVERIFY(e.lengthZmm > 0.0);
+        QVERIFY(e.unitVolumeCm3 > 0.0);
+        QVERIFY(std::abs(e.unitMassG - e.unitVolumeCm3 * densityAl) < 1e-4);
+        QVERIFY(std::abs(e.totalMassG - e.unitMassG * e.quantity) < 1e-4);
+        QCOMPARE(e.nodeIds.size(), size_t(1));
+    }
+
+    // Filtered BOM for a single part
+    const BomTable singleBom = BomExporter::build(doc, densityAl, bom.entries.front().nodeIds);
+    QCOMPARE(singleBom.totalUniqueParts, 1);
+    QCOMPARE(singleBom.totalInstances, 1);
+    QCOMPARE(QString::fromStdString(singleBom.entries.front().partName),
+             QString::fromStdString(bom.entries.front().partName));
+
+    // Rescale density to 45 Steel (7.85 g/cm^3)
+    const double densitySteel = 7.85;
+    const BomTable bomSteel = BomExporter::rescaleDensity(bom, densitySteel);
+    QVERIFY(std::abs(bomSteel.densityGPerCm3 - densitySteel) < 1e-6);
+    QCOMPARE(bomSteel.entries.size(), bom.entries.size());
+    QVERIFY(std::abs(bomSteel.totalMassG - bom.totalVolumeCm3 * densitySteel) < 1e-3);
+    for (size_t i = 0; i < bomSteel.entries.size(); ++i) {
+        const double expectedUnitMass = bom.entries[i].unitVolumeCm3 * densitySteel;
+        QVERIFY(std::abs(bomSteel.entries[i].unitMassG - expectedUnitMass) < 1e-4);
+        QVERIFY(std::abs(bomSteel.entries[i].totalMassG - expectedUnitMass * bomSteel.entries[i].quantity) < 1e-4);
+    }
+
+    // CSV output with UTF-8 BOM
+    const std::string csvWithBom = BomExporter::toCsvUtf8(bom, true);
+    QVERIFY(csvWithBom.size() > 3);
+    QCOMPARE(static_cast<unsigned char>(csvWithBom[0]), static_cast<unsigned char>(0xEF));
+    QCOMPARE(static_cast<unsigned char>(csvWithBom[1]), static_cast<unsigned char>(0xBB));
+    QCOMPARE(static_cast<unsigned char>(csvWithBom[2]), static_cast<unsigned char>(0xBF));
+    QVERIFY(csvWithBom.find("Item,Part Name,Qty,") != std::string::npos);
+    QVERIFY(csvWithBom.find("TOTAL,4 unique part(s),4,") != std::string::npos);
+    for (const std::string& name : expectedPartNames)
+        QVERIFY(csvWithBom.find(name) != std::string::npos);
+
+    const std::string csvNoBom = BomExporter::toCsvUtf8(bom, false);
+    QVERIFY(csvNoBom.rfind("Item,Part Name,Qty,", 0) == 0);
+
+    // Markdown pipe table output
+    const std::string md = BomExporter::toMarkdown(bom);
+    QVERIFY(md.rfind("| # | Part Name | Qty |", 0) == 0);
+    QVERIFY(md.find("| ---: | :--- | ---: |") != std::string::npos);
+    QVERIFY(md.find("| **Total** |") != std::string::npos);
+    for (const std::string& name : expectedPartNames)
+        QVERIFY(md.find(name) != std::string::npos);
+
+    const QStringList mdLines = QString::fromUtf8(md.c_str()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QCOMPARE(mdLines.size(), 7); // header + separator + 4 entries + total
+    for (const QString& line : mdLines) {
+        QVERIFY(line.startsWith(QLatin1Char('|')));
+        QVERIFY(line.endsWith(QLatin1Char('|')));
+    }
+}
+
+void TestMeasure::PrintDfmAnalyzer_test()
+{
+    const PrinterBuildVolume a1Mini = PrintDfmAnalyzer::presetBuildVolume(PrinterBuildPreset::BambuA1Mini);
+    QCOMPARE(a1Mini.sizeXmm, 180.0);
+    QCOMPARE(a1Mini.sizeYmm, 180.0);
+    QCOMPARE(a1Mini.sizeZmm, 180.0);
+
+    // 1. Plain box resting on Z=0 bed must report zero overhang (bottom bed-contacting face excluded)
+    const TopoDS_Shape plainBox = BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.), gp_Pnt(20., 20., 20.)).Shape();
+    const PrintDfmResult plainRes = PrintDfmAnalyzer::analyze(plainBox, 45.0, a1Mini);
+    QVERIFY(plainRes.isValid);
+    QVERIFY(plainRes.fitsBuildVolume);
+    QCOMPARE(plainRes.overhangTriangleCount, 0);
+    QCOMPARE(plainRes.overhangAreaMm2, 0.0);
+    QVERIFY(plainRes.overhangMeshShape.IsNull());
+
+    // 2. Inverted-T stepped overhang solid:
+    //    stem = [-10, 10] x [-10, 10] x [0, 20]   (bottom bed face at Z=0 has area 400 mm^2 -> NOT overhang)
+    //    cap  = [-30, 30] x [-10, 10] x [20, 30]  (left & right shelves at Z=20 have area 2 * 20*20 = 800 mm^2 -> overhang)
+    //    overall size: 60 x 20 x 30 mm
+    const TopoDS_Shape stem = BRepPrimAPI_MakeBox(gp_Pnt(-10., -10., 0.), gp_Pnt(10., 10., 20.)).Shape();
+    const TopoDS_Shape cap = BRepPrimAPI_MakeBox(gp_Pnt(-30., -10., 20.), gp_Pnt(30., 10., 30.)).Shape();
+    BRepAlgoAPI_Fuse fuseOp(stem, cap);
+    fuseOp.Build();
+    QVERIFY(fuseOp.IsDone());
+    const TopoDS_Shape invertedT = fuseOp.Shape();
+    QVERIFY(!invertedT.IsNull());
+
+    const PrintDfmResult resFits = PrintDfmAnalyzer::analyze(invertedT, 45.0, a1Mini);
+    QVERIFY(resFits.isValid);
+    QVERIFY(std::abs(resFits.lengthXmm - 60.0) < 1e-2);
+    QVERIFY(std::abs(resFits.lengthYmm - 20.0) < 1e-2);
+    QVERIFY(std::abs(resFits.lengthZmm - 30.0) < 1e-2);
+    QVERIFY(resFits.fitsBuildVolume);
+    QVERIFY(!resFits.exceedsX && !resFits.exceedsY && !resFits.exceedsZ);
+    QVERIFY(resFits.overhangTriangleCount > 0);
+    // Exact overhang shelf area is 800 mm^2 (confirms Z=0 bed face of 400 mm^2 was NOT flagged)
+    QVERIFY(resFits.overhangAreaMm2 > 0.0);
+    QVERIFY(std::abs(resFits.overhangAreaMm2 - 800.0) < 1.0);
+    QVERIFY(resFits.overhangPercent > 0.0 && resFits.overhangPercent < 100.0);
+    QVERIFY(!resFits.overhangMeshShape.IsNull());
+
+    // 3. Exceeding build volume check (size 60x20x30 vs build box 50x25x25 -> exceeds X and Z, fits Y)
+    const PrinterBuildVolume smallBed{ 50.0, 25.0, 25.0 };
+    const PrintDfmResult resExceeds = PrintDfmAnalyzer::analyze(invertedT, 45.0, smallBed);
+    QVERIFY(resExceeds.isValid);
+    QVERIFY(!resExceeds.fitsBuildVolume);
+    QVERIFY(resExceeds.exceedsX);
+    QVERIFY(!resExceeds.exceedsY);
+    QVERIFY(resExceeds.exceedsZ);
+
+    // 4. Build volume wireframe must produce exactly 12 edges with matching dimensions
+    const TopoDS_Shape wireframe = PrintDfmAnalyzer::createBuildVolumeWireframe(gp_Pnt(0., 0., 0.), a1Mini);
+    QVERIFY(!wireframe.IsNull());
+    int edgeCount = 0;
+    for (TopExp_Explorer exp(wireframe, TopAbs_EDGE); exp.More(); exp.Next())
+        ++edgeCount;
+    QCOMPARE(edgeCount, 12);
+
+    Bnd_Box wireBox;
+    BRepBndLib::AddOptimal(wireframe, wireBox);
+    double xmin = 0., ymin = 0., zmin = 0., xmax = 0., ymax = 0., zmax = 0.;
+    wireBox.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    QVERIFY(std::abs((xmax - xmin) - 180.0) < 1e-3);
+    QVERIFY(std::abs((ymax - ymin) - 180.0) < 1e-3);
+    QVERIFY(std::abs((zmax - zmin) - 180.0) < 1e-3);
 }
 
 } // namespace Mayo

@@ -285,6 +285,20 @@
       </spacer>
      </item>
      <item>
+      <widget class="QPushButton" name="btn_Pin">
+       <property name="text">
+        <string>Pin to 3D</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_ClearPinned">
+       <property name="text">
+        <string>Clear Pinned</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="btn_Copy">
        <property name="text">
         <string>Copy</string>

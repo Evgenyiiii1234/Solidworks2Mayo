@@ -17,6 +17,7 @@
 #include "app_module.h"
 #include "assembly_context_menu.h"
 #include "button_flat.h"
+#include "commands_display.h"
 #include "dialog_mass_properties.h"
 #include "external_tools.h"
 #include "theme.h"
@@ -24,6 +25,7 @@
 #include "widget_explode_assembly.h"
 #include "widget_grid.h"
 #include "widget_measure.h"
+#include "widget_mouse_gesture.h"
 #include "widget_occ_view.h"
 #include "widget_occ_view_controller.h"
 #include "qtwidgets_utils.h"
@@ -164,6 +166,64 @@ WidgetGuiDocument::WidgetGuiDocument(GuiDocument* guiDoc, QWidget* parent)
         if (m_guiDoc)
             m_guiDoc->stopViewCameraAnimation();
     }));
+    QObject::connect(m_controller, &WidgetOccViewController::dynamicActionActiveChanged, this, [this](bool active) {
+        if (m_guiDoc)
+            m_guiDoc->setDynamicLodActive(active);
+    });
+
+    m_widgetMouseGesture = new WidgetMouseGesture(this);
+    m_widgetMouseGesture->setGeometry(this->rect());
+    QObject::connect(m_controller, &WidgetOccViewController::rightDragGestureStarted, this, [this](const QPoint& anchorPos) {
+        if (!m_widgetMouseGesture)
+            return;
+        m_widgetMouseGesture->setGeometry(this->rect());
+        m_widgetMouseGesture->raise();
+        m_widgetMouseGesture->beginGesture(anchorPos);
+    });
+    QObject::connect(m_controller, &WidgetOccViewController::rightDragGestureMoved, this, [this](const QPoint& curPos) {
+        if (m_widgetMouseGesture && m_widgetMouseGesture->isGestureActive())
+            m_widgetMouseGesture->updateCursor(curPos);
+    });
+    QObject::connect(m_controller, &WidgetOccViewController::rightDragGestureCancelled, this, [this] {
+        if (m_widgetMouseGesture)
+            m_widgetMouseGesture->endGesture();
+    });
+    QObject::connect(m_controller, &WidgetOccViewController::rightDragGestureFinished, this, [this](const QPoint& endPos) {
+        if (!m_widgetMouseGesture)
+            return;
+        m_widgetMouseGesture->updateCursor(endPos);
+        const QString cmdId = m_widgetMouseGesture->activeCommandId();
+        m_widgetMouseGesture->endGesture();
+        if (!m_guiDoc || cmdId.isEmpty())
+            return;
+
+        if (cmdId == QLatin1String("normal-to")) {
+            this->normalTo();
+        }
+        else if (cmdId == QLatin1String("toggle-section")) {
+            this->toggleSection();
+        }
+        else if (cmdId == QLatin1String("view-isometric")) {
+            m_guiDoc->setViewCameraOrientation(V3d_XposYnegZpos);
+        }
+        else if (cmdId == QLatin1String("toggle-measure")) {
+            this->toggleMeasure();
+        }
+        else if (cmdId == QLatin1String("fit-all")) {
+            m_controller->clearRotationPivot();
+            this->fitAll();
+        }
+        else if (cmdId == QLatin1String("auto-color")) {
+            m_guiDoc->setAutoPartColoring(!m_guiDoc->isAutoPartColoringOn());
+        }
+        else if (cmdId == QLatin1String("shaded-edges")) {
+            CommandChangeDisplayMode::applyShadedWithFaceBoundary(m_guiDoc);
+        }
+        else if (cmdId == QLatin1String("wireframe")) {
+            CommandChangeDisplayMode::applyWireframe(m_guiDoc);
+        }
+    });
+    this->configureMouseGestures(true, false);
     m_vecSignalConn.push_back(m_controller->signalViewScaled.connectSlot([=]{
         if (m_guiDoc)
             m_guiDoc->stopViewCameraAnimation();
@@ -486,6 +546,61 @@ void WidgetGuiDocument::resizeEvent(QResizeEvent* event)
     QWidget::resizeEvent(event);
     this->layoutViewControls();
     this->layoutWidgetPanels();
+    if (m_widgetMouseGesture)
+        m_widgetMouseGesture->setGeometry(this->rect());
+}
+
+void WidgetGuiDocument::configureMouseGestures(bool enabled, bool eightDirections)
+{
+    if (m_controller)
+        m_controller->setMouseGesturesEnabled(enabled);
+
+    if (!m_widgetMouseGesture)
+        return;
+
+    if (!enabled)
+        m_widgetMouseGesture->endGesture();
+
+    if (eightDirections) {
+        m_widgetMouseGesture->setSectors({
+            { tr("Normal To"),    QStringLiteral("normal-to") },
+            { tr("Auto Color"),   QStringLiteral("auto-color") },
+            { tr("Section"),      QStringLiteral("toggle-section") },
+            { tr("Wireframe"),    QStringLiteral("wireframe") },
+            { tr("Isometric"),    QStringLiteral("view-isometric") },
+            { tr("Shaded+Edges"), QStringLiteral("shaded-edges") },
+            { tr("Measure"),      QStringLiteral("toggle-measure") },
+            { tr("Fit All"),      QStringLiteral("fit-all") }
+        });
+    }
+    else {
+        m_widgetMouseGesture->setSectors({
+            { tr("Normal To"), QStringLiteral("normal-to") },
+            { tr("Section"),   QStringLiteral("toggle-section") },
+            { tr("Isometric"), QStringLiteral("view-isometric") },
+            { tr("Measure"),   QStringLiteral("toggle-measure") }
+        });
+    }
+}
+
+void WidgetGuiDocument::focusAndZoomToNode(TreeNodeId nodeId)
+{
+    if (!m_guiDoc || nodeId == 0)
+        return;
+
+    const DocumentPtr doc = m_guiDoc->document();
+    if (!doc || doc->modelTreeNodeLabel(nodeId).IsNull())
+        return;
+
+    const DocumentTreeNode docTreeNode(doc, nodeId);
+    if (m_guiDoc->guiApplication() && m_guiDoc->guiApplication()->selectionModel()) {
+        auto* selModel = m_guiDoc->guiApplication()->selectionModel();
+        selModel->clear();
+        const ApplicationItem appItem(docTreeNode);
+        selModel->add(appItem);
+    }
+    emit this->locateInModelTreeRequested(docTreeNode);
+    this->zoomToSelected();
 }
 
 QWidget* WidgetGuiDocument::createWidgetPanelContainer(QWidget* widgetContents)

@@ -130,6 +130,10 @@ WidgetOccViewController::WidgetOccViewController(IWidgetOccView* occView)
 WidgetOccViewController::~WidgetOccViewController()
 {
     this->stopRotationDamping();
+    if (m_dynamicLodSignaled) {
+        m_dynamicLodSignaled = false;
+        emit this->dynamicActionActiveChanged(false);
+    }
 }
 
 bool WidgetOccViewController::eventFilter(QObject* watched, QEvent* event)
@@ -147,13 +151,33 @@ bool WidgetOccViewController::eventFilter(QObject* watched, QEvent* event)
             m_occView->widget()->grabKeyboard();
         return false;
     case QEvent::Leave:
+        this->releaseViewKeyboard();
+        return false;
     case QEvent::FocusOut:
     case QEvent::WindowBlocked:
     case QEvent::WindowDeactivate:
     case QEvent::Hide:
+        this->cancelRightDragGesture();
         this->releaseViewKeyboard();
         return false;
-    case QEvent::KeyPress:
+    case QEvent::ContextMenu:
+        if (m_suppressNextContextMenu) {
+            m_suppressNextContextMenu = false;
+            return true;
+        }
+        return false;
+    case QEvent::KeyPress: {
+        auto keyEvent = static_cast<const QKeyEvent*>(event);
+        if (m_rmbGestureActive && keyEvent->key() == Qt::Key_Escape) {
+            this->cancelRightDragGesture();
+            return true;
+        }
+        if (ShortcutGuard::shouldBypassSingleKeyShortcut(mainWin)) {
+            this->releaseViewKeyboard();
+            return false;
+        }
+        break;
+    }
     case QEvent::KeyRelease:
         if (ShortcutGuard::shouldBypassSingleKeyShortcut(mainWin)) {
             this->releaseViewKeyboard();
@@ -170,6 +194,7 @@ bool WidgetOccViewController::eventFilter(QObject* watched, QEvent* event)
 
 void WidgetOccViewController::setNavigationStyle(View3dNavigationStyle style)
 {
+    this->cancelRightDragGesture();
     this->stopRotationDamping();
     m_dampingVelX = 0.0;
     m_dampingVelY = 0.0;
@@ -192,6 +217,16 @@ void WidgetOccViewController::stopRotationDamping()
         m_dampingTimer.stop();
 }
 
+void WidgetOccViewController::setMouseGesturesEnabled(bool on)
+{
+    if (m_mouseGesturesEnabled == on)
+        return;
+
+    m_mouseGesturesEnabled = on;
+    if (!on)
+        this->cancelRightDragGesture();
+}
+
 void WidgetOccViewController::redrawView()
 {
     //V3dViewController::redrawView();
@@ -210,7 +245,17 @@ void WidgetOccViewController::startDynamicAction(V3dViewController::DynamicActio
     else if (action == DynamicAction::WindowZoom)
         this->setViewCursor(Qt::SizeBDiagCursor);
 
+    const bool wasActive = this->hasCurrentDynamicAction();
     V3dViewController::startDynamicAction(action);
+    if (!wasActive
+        && this->hasCurrentDynamicAction()
+        && (action == DynamicAction::Rotation
+            || action == DynamicAction::Panning
+            || action == DynamicAction::Zoom))
+    {
+        m_dynamicLodSignaled = true;
+        emit this->dynamicActionActiveChanged(true);
+    }
 }
 
 void WidgetOccViewController::stopDynamicAction()
@@ -218,6 +263,10 @@ void WidgetOccViewController::stopDynamicAction()
     this->stopRotationDamping();
     this->setViewCursor(Qt::ArrowCursor);
     V3dViewController::stopDynamicAction();
+    if (m_dynamicLodSignaled) {
+        m_dynamicLodSignaled = false;
+        emit this->dynamicActionActiveChanged(false);
+    }
 }
 
 void WidgetOccViewController::setViewCursor(const QCursor &cursor)
@@ -241,6 +290,20 @@ void WidgetOccViewController::releaseViewKeyboard()
 
     if (hadShiftOnly)
         this->signalMultiSelectionToggled.send(false);
+}
+
+void WidgetOccViewController::cancelRightDragGesture()
+{
+    const bool wasActive = m_rmbGestureActive;
+    const bool wasPressed = m_rmbPressed;
+    m_rmbPressed = false;
+    m_rmbGestureActive = false;
+    if (wasActive) {
+        m_suppressNextContextMenu = true;
+        if (wasPressed)
+            m_ignoreNextRightRelease = true;
+        emit this->rightDragGestureCancelled();
+    }
 }
 
 struct WidgetOccViewController::RubberBand : public V3dViewController::IRubberBand {
@@ -333,8 +396,11 @@ void WidgetOccViewController::handleMouseButtonPress(const QMouseEvent* event)
     m_dampingVelY = 0.0;
     m_hasRotationDragMoved = false;
     m_lastRotationMoveTimer.invalidate();
+    m_suppressNextContextMenu = false;
     if (event->button() == Qt::MiddleButton)
         m_ignoreNextMiddleRelease = false;
+    if (event->button() == Qt::RightButton)
+        m_ignoreNextRightRelease = false;
 
     if (m_occView && m_occView->widget()
         && QApplication::activeModalWidget() == nullptr
@@ -350,11 +416,39 @@ void WidgetOccViewController::handleMouseButtonPress(const QMouseEvent* event)
     m_inputSequence.push(event->button());
     const QPoint currPos = m_occView->widget()->mapFromGlobal(QtGuiUtils::globalPosition(event));
     m_prevPos = toPosition(currPos);
+
+    const bool rmbBoundToNavigation =
+        m_actionMatcher
+        && (m_actionMatcher->matchRotation()
+            || m_actionMatcher->matchPan()
+            || m_actionMatcher->matchZoom()
+            || m_actionMatcher->matchWindowZoom());
+
+    if (event->button() == Qt::RightButton) {
+        if (m_mouseGesturesEnabled
+            && event->modifiers() == Qt::NoModifier
+            && (event->buttons() & ~Qt::RightButton) == Qt::NoButton
+            && m_inputSequence.equal({ Qt::RightButton })
+            && !this->hasCurrentDynamicAction()
+            && !rmbBoundToNavigation)
+        {
+            m_rmbPressPos = event->pos();
+            m_rmbPressed = true;
+            m_rmbGestureActive = false;
+        }
+        else {
+            this->cancelRightDragGesture();
+        }
+    }
+    else if (m_rmbPressed || m_rmbGestureActive) {
+        this->cancelRightDragGesture();
+    }
 }
 
 void WidgetOccViewController::handleMouseButtonDblClick(const QMouseEvent* event)
 {
     if (event->button() == Qt::MiddleButton) {
+        this->cancelRightDragGesture();
         this->stopRotationDamping();
         m_dampingVelX = 0.0;
         m_dampingVelY = 0.0;
@@ -368,6 +462,24 @@ void WidgetOccViewController::handleMouseButtonDblClick(const QMouseEvent* event
 
 void WidgetOccViewController::handleMouseMove(const QMouseEvent* event)
 {
+    if (m_rmbPressed && m_mouseGesturesEnabled) {
+        const QPoint localPos = event->pos();
+        if (!m_rmbGestureActive) {
+            const QPoint delta = localPos - m_rmbPressPos;
+            const int distSq = delta.x() * delta.x() + delta.y() * delta.y();
+            if (distSq >= 24 * 24 || delta.manhattanLength() >= 28) {
+                m_rmbGestureActive = true;
+                emit this->rightDragGestureStarted(m_rmbPressPos);
+                emit this->rightDragGestureMoved(localPos);
+                return;
+            }
+        }
+        else {
+            emit this->rightDragGestureMoved(localPos);
+            return;
+        }
+    }
+
     const Position currPos = toPosition(m_occView->widget()->mapFromGlobal(QtGuiUtils::globalPosition(event)));
     const Position prevPos = m_prevPos;
     m_prevPos = currPos;
@@ -412,6 +524,30 @@ void WidgetOccViewController::handleMouseButtonRelease(const QMouseEvent* event)
     };
 
     const Position releasePos = toPosition(event->pos());
+    if (event->button() == Qt::RightButton) {
+        if (m_ignoreNextRightRelease) {
+            m_ignoreNextRightRelease = false;
+            m_rmbPressed = false;
+            m_rmbGestureActive = false;
+            m_inputSequence.release(event->button());
+            this->stopDynamicAction();
+            return;
+        }
+
+        if (m_rmbPressed) {
+            const bool wasGestureActive = m_rmbGestureActive;
+            m_rmbPressed = false;
+            m_rmbGestureActive = false;
+            if (wasGestureActive) {
+                m_suppressNextContextMenu = true;
+                m_inputSequence.release(event->button());
+                this->stopDynamicAction();
+                emit this->rightDragGestureFinished(event->pos());
+                return;
+            }
+        }
+    }
+
     if (event->button() == Qt::MiddleButton && m_ignoreNextMiddleRelease) {
         m_ignoreNextMiddleRelease = false;
         m_inputSequence.release(event->button());

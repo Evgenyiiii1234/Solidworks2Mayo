@@ -15,13 +15,16 @@
 
 #include <Aspect_TypeOfTriedronPosition.hxx>
 #include <Bnd_Box.hxx>
+#include <Graphic3d_CLight.hxx>
 #include <Graphic3d_Camera.hxx>
+#include <Graphic3d_RenderingParams.hxx>
 #include <Quantity_Color.hxx>
 #include <TopoDS_Shape.hxx>
 #include <V3d_View.hxx>
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Mayo {
@@ -112,6 +115,19 @@ public:
     void setAutoPartColoring(bool on);
     bool isAutoPartColoringOn() const { return m_isAutoPartColoringOn; }
 
+    // -- PBR metallic shading
+    bool isPbrShadingOn() const { return m_isPbrShadingOn; }
+    void setPbrShadingOn(bool on);
+
+    // -- Dynamic rotation LOD for large assemblies
+    bool isDynamicLodEnabled() const { return m_dynamicLodEnabled; }
+    void setDynamicLodEnabled(bool on);
+    bool isDynamicLodActive() const { return m_isDynamicLodActive; }
+    void setDynamicLodActive(bool active);
+    size_t graphicsObjectCount() const;
+    size_t dynamicLodObjectThreshold() const { return m_dynamicLodObjectThreshold; }
+    void setDynamicLodObjectThreshold(size_t threshold) { m_dynamicLodObjectThreshold = threshold; }
+
     // -- Camera & visibility snapshots (hot-reload)
     struct CameraState {
         bool isValid = false;
@@ -198,6 +214,7 @@ public:
     mutable Signal<Aspect_TypeOfTriedronPosition> signalViewTrihedronCornerChanged;
     mutable Signal<bool> signalOriginTrihedronVisibilityToggled;
     mutable Signal<bool> signalAutoPartColoringChanged;
+    mutable Signal<bool> signalPbrShadingChanged;
 
     // -- Implementation
 private:
@@ -278,6 +295,19 @@ private:
     bool m_isIsolateActive = false;
     bool m_isAutoPartColoringOn = false;
     bool m_skipFitAllOnEntityAdded = false;
+
+    bool m_isPbrShadingOn = false;
+    std::vector<std::pair<OccHandle<Graphic3d_CLight>, float>> m_pbrSavedLightIntensities;
+    OccHandle<Graphic3d_CLight> m_pbrFillLight;
+
+    bool m_dynamicLodEnabled = true;
+    bool m_isDynamicLodActive = false;
+    size_t m_dynamicLodObjectThreshold = 60;
+    int m_lodSavedMsaaSamples = 0;
+    bool m_lodSavedAntialiasing = true;
+    bool m_lodSavedDepthPrepass = false;
+    Graphic3d_RenderingParams::FrustumCulling m_lodSavedFrustumCulling =
+        Graphic3d_RenderingParams::FrustumCulling_On;
 };
 
 } // namespace Mayo

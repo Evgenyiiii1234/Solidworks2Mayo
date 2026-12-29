@@ -6,8 +6,13 @@
 #pragma once
 
 #include "commands_api.h"
+#include "../base/libtree.h"
+
+#include <functional>
 
 namespace Mayo {
+
+class CommandContainer;
 
 class CommandSaveViewImage : public Command {
 public:
@@ -78,6 +83,49 @@ public:
     bool getEnabledStatus() const override;
 
     static constexpr std::string_view Name = "copy-clean-screenshot";
+};
+
+class CommandGeometryDiff : public Command {
+public:
+    explicit CommandGeometryDiff(IAppContext* context);
+    void execute() override;
+    bool getEnabledStatus() const override;
+
+    static constexpr std::string_view Name = "geometry-diff";
+};
+
+class CommandAssemblyBom : public Command {
+public:
+    explicit CommandAssemblyBom(IAppContext* context);
+    void execute() override;
+    bool getEnabledStatus() const override;
+
+    static constexpr std::string_view Name = "assembly-bom";
+};
+
+class CommandPrintDfm : public Command {
+public:
+    explicit CommandPrintDfm(IAppContext* context);
+    void execute() override;
+    bool getEnabledStatus() const override;
+
+    static constexpr std::string_view Name = "print-dfm";
+};
+
+class CommandCommandPalette : public Command {
+public:
+    CommandCommandPalette(
+        IAppContext* context,
+        CommandContainer* cmdContainer,
+        std::function<void(TreeNodeId)> fnOnPartSelected
+    );
+    void execute() override;
+
+    static constexpr std::string_view Name = "command-palette";
+
+private:
+    CommandContainer* m_cmdContainer = nullptr;
+    std::function<void(TreeNodeId)> m_fnOnPartSelected;
 };
 
 } // namespace Mayo

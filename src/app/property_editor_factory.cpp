@@ -7,6 +7,7 @@
 
 #include "../base/property_builtins.h"
 #include "../base/property_enumeration.h"
+#include "../base/signal.h"
 #include "../base/unit_system.h"
 #include "../qtcommon/filepath_conv.h"
 #include "../qtcommon/qstring_conv.h"
@@ -17,17 +18,20 @@
 #include "qtwidgets_utils.h"
 
 #include <QtCore/QFileInfo>
+#include <QtGui/QKeySequence>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QColorDialog>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QFileDialog>
+#include <QtWidgets/QKeySequenceEdit>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QToolButton>
 
 #include <limits>
+#include <string_view>
 
 namespace Mayo {
 
@@ -154,6 +158,158 @@ struct PropertyStringEditor : public InterfacePropertyEditor, public QLineEdit {
     }
 
     PropertyString* m_property;
+};
+
+bool isShortcutStringProperty(const Property* property)
+{
+    if (!property || dynamic_cast<const PropertyString*>(property) == nullptr)
+        return false;
+
+    constexpr std::string_view prefix = "shortcut";
+    const std::string_view key = property->name().key;
+    return key.size() >= prefix.size() && key.substr(0, prefix.size()) == prefix;
+}
+
+struct PropertyKeySequenceEditor : public InterfacePropertyEditor, public QWidget {
+    PropertyKeySequenceEditor(PropertyString* property, QWidget* parentWidget)
+        : QWidget(parentWidget), m_property(property)
+    {
+        auto frameLayout = new QHBoxLayout(this);
+        frameLayout->setContentsMargins(0, 0, 0, 0);
+        frameLayout->setSpacing(4);
+
+        m_keySeqEdit = new QKeySequenceEdit(this);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        m_keySeqEdit->setMaximumSequenceLength(1);
+#endif
+        m_keySeqEdit->setMinimumWidth(160);
+        m_keySeqEdit->setMaximumWidth(220);
+
+        m_btnClear = new QToolButton(this);
+        m_btnClear->setText(QStringLiteral("\u00D7"));
+        m_btnClear->setToolTip(PropertyEditorI18N::tr("Clear shortcut"));
+        m_btnClear->setAutoRaise(true);
+
+        frameLayout->addWidget(m_keySeqEdit);
+        frameLayout->addWidget(m_btnClear);
+        frameLayout->addWidget(hSpacerWidget(this));
+
+        QObject::connect(
+            m_keySeqEdit, &QKeySequenceEdit::keySequenceChanged,
+            this, [this](const QKeySequence& seq) {
+                QKeySequence singleSeq = seq;
+                if (singleSeq.count() > 1) {
+                    singleSeq = QKeySequence(singleSeq[0]);
+                    [[maybe_unused]] QSignalBlocker sigBlocker(m_keySeqEdit);
+                    m_keySeqEdit->setKeySequence(singleSeq);
+                }
+
+                const std::string portable = to_stdString(singleSeq.toString(QKeySequence::PortableText));
+                if (m_property->value() != portable)
+                    m_property->setValue(portable);
+
+                this->updateConflictState();
+            }
+        );
+
+        QObject::connect(m_btnClear, &QAbstractButton::clicked, this, [this] {
+            {
+                [[maybe_unused]] QSignalBlocker sigBlocker(m_keySeqEdit);
+                m_keySeqEdit->clear();
+            }
+            if (!m_property->value().empty())
+                m_property->setValue({});
+
+            this->updateConflictState();
+        });
+
+        if (PropertyGroup* group = m_property->group()) {
+            m_connGroupPropertyChanged = group->signalPropertyChanged.connectSlot(
+                [this](const Property* changedProp) {
+                    if (changedProp && isShortcutStringProperty(changedProp))
+                        this->updateConflictState();
+                }
+            );
+        }
+    }
+
+    ~PropertyKeySequenceEditor() override
+    {
+        m_connGroupPropertyChanged.disconnect();
+    }
+
+    void syncWithProperty() override
+    {
+        const QKeySequence seq = QKeySequence::fromString(
+            to_QString(m_property->value()),
+            QKeySequence::PortableText
+        );
+        if (m_keySeqEdit->keySequence() != seq) {
+            [[maybe_unused]] QSignalBlocker sigBlocker(m_keySeqEdit);
+            m_keySeqEdit->setKeySequence(seq);
+        }
+        this->updateConflictState();
+    }
+
+    bool hasDuplicateShortcut() const
+    {
+        const QKeySequence currentSeq = QKeySequence::fromString(
+            to_QString(m_property->value()),
+            QKeySequence::PortableText
+        );
+        if (currentSeq.isEmpty())
+            return false;
+
+        auto fnHasConflictInGroup = [&](const PropertyGroup* group) -> bool {
+            if (!group)
+                return false;
+
+            for (const Property* sibling : group->properties()) {
+                if (!sibling || sibling == m_property || !isShortcutStringProperty(sibling))
+                    continue;
+
+                const auto* siblingStr = static_cast<const PropertyString*>(sibling);
+                const QKeySequence otherSeq = QKeySequence::fromString(
+                    to_QString(siblingStr->value()),
+                    QKeySequence::PortableText
+                );
+                if (!otherSeq.isEmpty() && otherSeq == currentSeq)
+                    return true;
+            }
+            return false;
+        };
+
+        if (const PropertyGroup* group = m_property->group())
+            return fnHasConflictInGroup(group);
+
+        if (const AppModule* appModule = AppModule::get())
+            return fnHasConflictInGroup(appModule->properties());
+
+        return false;
+    }
+
+    void updateConflictState()
+    {
+        m_btnClear->setEnabled(!m_property->value().empty());
+        if (this->hasDuplicateShortcut()) {
+            const QString tip = PropertyEditorI18N::tr("Conflicts with another shortcut");
+            m_keySeqEdit->setStyleSheet(
+                QStringLiteral("QKeySequenceEdit QLineEdit { border: 1px solid #E53935; border-radius: 2px; }")
+            );
+            m_keySeqEdit->setToolTip(tip);
+            this->setToolTip(tip);
+        }
+        else {
+            m_keySeqEdit->setStyleSheet(QString());
+            m_keySeqEdit->setToolTip(QString());
+            this->setToolTip(QString());
+        }
+    }
+
+    PropertyString* m_property = nullptr;
+    QKeySequenceEdit* m_keySeqEdit = nullptr;
+    QToolButton* m_btnClear = nullptr;
+    SignalConnectionHandle m_connGroupPropertyChanged;
 };
 
 struct PropertyFilePathEditor : public InterfacePropertyEditor, public QWidget {
@@ -423,10 +579,15 @@ QWidget* DefaultPropertyEditorFactory::createEditor(Property* property, QWidget*
         return nullptr;
 
     QWidget* editor = nullptr;
-    auto itCreator = m_mapCreator.find(property->dynTypeName());
-    if (itCreator != m_mapCreator.cend()) {
-        auto& fnCreateEditor = itCreator->second;
-        editor = fnCreateEditor(property, parentWidget);
+    if (isShortcutStringProperty(property)) {
+        editor = new PropertyKeySequenceEditor(static_cast<PropertyString*>(property), parentWidget);
+    }
+    else {
+        auto itCreator = m_mapCreator.find(property->dynTypeName());
+        if (itCreator != m_mapCreator.cend()) {
+            auto& fnCreateEditor = itCreator->second;
+            editor = fnCreateEditor(property, parentWidget);
+        }
     }
 
     this->syncEditorWithProperty(editor);

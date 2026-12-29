@@ -30,6 +30,10 @@ public:
     QString copyableText() const;
     void copyResultsToClipboard();
 
+    void pinCurrentMeasurement();
+    void clearPinnedMeasurements();
+    int pinnedMeasurementCount() const;
+
     static void addTool(std::unique_ptr<IMeasureTool> tool);
 
 signals:
@@ -52,9 +56,12 @@ private:
     void onDocumentEntityAdded(TreeNodeId entityNodeId);
 
     void updateMessagePanel();
+    void updatePinnedButtons();
 
     using IMeasureDisplayPtr = std::unique_ptr<IMeasureDisplay>;
     void eraseMeasureDisplay(const IMeasureDisplay* measure);
+    bool isPinnedGraphicsObject(const GraphicsObjectPtr& gfxObject) const;
+    void detachGuiDocument();
 
     // Provides link between GraphicsOwner and IMeasureDisplay object
     struct GraphicsOwner_MeasureDisplay {
@@ -70,11 +77,13 @@ private:
     GuiDocument* m_guiDoc = nullptr;
     std::vector<GraphicsOwnerPtr> m_vecSelectedOwner;
     std::vector<IMeasureDisplayPtr> m_vecMeasureDisplay;
+    std::vector<IMeasureDisplayPtr> m_vecPinnedMeasureDisplay;
     std::vector<GraphicsOwner_MeasureDisplay> m_vecLinkGfxOwnerMeasure;
     IMeasureTool* m_tool = nullptr;
     QString m_errorMessage;
     SignalConnectionHandle m_connGraphicsSelectionChanged;
     SignalConnectionHandle m_connDocumentEntityAdded;
+    SignalConnectionHandle m_connGuiDocumentErased;
 };
 
 } // namespace Mayo

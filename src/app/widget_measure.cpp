@@ -9,6 +9,7 @@
 #include "ui_widget_measure.h"
 
 #include "../base/cpp_utils.h"
+#include "../gui/gui_application.h"
 #include "../gui/gui_document.h"
 #include "../measure/measure_tool_brep.h"
 #include "../qtcommon/qstring_conv.h"
@@ -94,9 +95,26 @@ WidgetMeasure::WidgetMeasure(GuiDocument* guiDoc, QWidget* parent)
         this, &WidgetMeasure::onMeasureUnitsChanged
     );
     QObject::connect(
+        m_ui->btn_Pin, &QPushButton::clicked,
+        this, &WidgetMeasure::pinCurrentMeasurement
+    );
+    QObject::connect(
+        m_ui->btn_ClearPinned, &QPushButton::clicked,
+        this, &WidgetMeasure::clearPinnedMeasurements
+    );
+    QObject::connect(
         m_ui->btn_Copy, &QPushButton::clicked,
         this, &WidgetMeasure::copyResultsToClipboard
     );
+
+    if (m_guiDoc && m_guiDoc->guiApplication()) {
+        m_connGuiDocumentErased = m_guiDoc->guiApplication()->signalGuiDocumentErased.connectSlot(
+            [this](GuiDocument* erasedGuiDoc) {
+                if (erasedGuiDoc == m_guiDoc)
+                    this->detachGuiDocument();
+            }
+        );
+    }
 
     this->onMeasureTypeChanged(m_ui->combo_MeasureType->currentIndex());
     this->updateMessagePanel();
@@ -104,14 +122,16 @@ WidgetMeasure::WidgetMeasure(GuiDocument* guiDoc, QWidget* parent)
 
 WidgetMeasure::~WidgetMeasure()
 {
-    m_connGraphicsSelectionChanged.disconnect();
-    m_connDocumentEntityAdded.disconnect();
+    this->detachGuiDocument();
     delete m_ui;
 }
 
 void WidgetMeasure::setMeasureOn(bool on)
 {
     m_errorMessage.clear();
+    if (!m_guiDoc)
+        return;
+
     auto gfxScene = m_guiDoc->graphicsScene();
     if (on) {
         this->onMeasureTypeChanged(m_ui->combo_MeasureType->currentIndex());
@@ -124,6 +144,9 @@ void WidgetMeasure::setMeasureOn(bool on)
     }
     else {
         gfxScene->foreachDisplayedObject([=](const GraphicsObjectPtr& gfxObject) {
+            if (GuiDocument::isAisViewCubeObject(gfxObject) || this->isPinnedGraphicsObject(gfxObject))
+                return;
+
             gfxScene->deactivateObjectSelection(gfxObject);
             gfxScene->activateObjectSelection(gfxObject, 0);
         });
@@ -224,19 +247,22 @@ void WidgetMeasure::onMeasureTypeChanged(int id)
     m_ui->label_VolumeUnit->setVisible(measureIsVolume);
     m_ui->combo_VolumeUnit->setVisible(measureIsVolume);
 
+    if (!m_guiDoc)
+        return;
+
     auto gfxScene = m_guiDoc->graphicsScene();
 
     // Find measure tool
     m_tool = nullptr;
     gfxScene->foreachDisplayedObject([=](const GraphicsObjectPtr& gfxObject) {
-        if (!m_tool)
+        if (!m_tool && !this->isPinnedGraphicsObject(gfxObject))
             m_tool = findSupportingMeasureTool(gfxObject, measureType);
     });
 
     // Apply 3D selection modes required by the measure tool
     gfxScene->clearSelection();
     gfxScene->foreachDisplayedObject([=](const GraphicsObjectPtr& gfxObject) {
-        if (GuiDocument::isAisViewCubeObject(gfxObject))
+        if (GuiDocument::isAisViewCubeObject(gfxObject) || this->isPinnedGraphicsObject(gfxObject))
             return; // Skip
 
         gfxScene->deactivateObjectSelection(gfxObject);
@@ -250,13 +276,22 @@ void WidgetMeasure::onMeasureTypeChanged(int id)
 
 void WidgetMeasure::onMeasureUnitsChanged()
 {
+    if (!m_guiDoc)
+        return;
+
     const MeasureDisplayConfig config = this->currentMeasureDisplayConfig();
-    for (IMeasureDisplayPtr& measure : m_vecMeasureDisplay) {
-        measure->update(config);
-        foreachGraphicsObject(measure, [](const GraphicsObjectPtr& gfxObject) {
-            gfxObject->Redisplay();
-        });
-    }
+    auto fnUpdateDisplays = [&](std::vector<IMeasureDisplayPtr>& vecDisplay) {
+        for (IMeasureDisplayPtr& measure : vecDisplay) {
+            if (!measure)
+                continue;
+            measure->update(config);
+            foreachGraphicsObject(measure, [](const GraphicsObjectPtr& gfxObject) {
+                gfxObject->Redisplay();
+            });
+        }
+    };
+    fnUpdateDisplays(m_vecMeasureDisplay);
+    fnUpdateDisplays(m_vecPinnedMeasureDisplay);
 
     m_guiDoc->graphicsScene()->redraw();
     this->updateMessagePanel();
@@ -282,6 +317,9 @@ MeasureDisplayConfig WidgetMeasure::currentMeasureDisplayConfig() const
 
 void WidgetMeasure::onGraphicsSelectionChanged()
 {
+    if (!m_guiDoc)
+        return;
+
     auto gfxScene = m_guiDoc->graphicsScene();
     const std::vector<GraphicsOwnerPtr> vecSelectedOwner_onEntry = m_vecSelectedOwner;
     std::vector<GraphicsOwnerPtr> vecNewSelected;
@@ -388,7 +426,7 @@ void WidgetMeasure::onGraphicsSelectionChanged()
 
 void WidgetMeasure::onDocumentEntityAdded(TreeNodeId entityNodeId)
 {
-    if (!m_tool)
+    if (!m_tool || !m_guiDoc)
         return;
 
     auto measureType = this->currentMeasureType();
@@ -459,7 +497,67 @@ void WidgetMeasure::updateMessagePanel()
     }
 
     m_ui->btn_Copy->setEnabled(!m_vecMeasureDisplay.empty());
+    this->updatePinnedButtons();
     emit this->sizeAdjustmentRequested();
+}
+
+void WidgetMeasure::updatePinnedButtons()
+{
+    m_ui->btn_Pin->setEnabled(!m_vecMeasureDisplay.empty());
+    const int pinnedCount = this->pinnedMeasurementCount();
+    m_ui->btn_ClearPinned->setEnabled(pinnedCount > 0);
+    m_ui->btn_ClearPinned->setText(
+        pinnedCount > 0 ? tr("Clear Pinned (%1)").arg(pinnedCount) : tr("Clear Pinned")
+    );
+}
+
+void WidgetMeasure::pinCurrentMeasurement()
+{
+    if (m_vecMeasureDisplay.empty())
+        return;
+
+    m_vecPinnedMeasureDisplay.reserve(m_vecPinnedMeasureDisplay.size() + m_vecMeasureDisplay.size());
+    for (IMeasureDisplayPtr& measure : m_vecMeasureDisplay) {
+        if (measure)
+            m_vecPinnedMeasureDisplay.push_back(std::move(measure));
+    }
+    m_vecMeasureDisplay.clear();
+    m_vecLinkGfxOwnerMeasure.clear();
+
+    if (m_guiDoc && m_guiDoc->graphicsScene()) {
+        m_guiDoc->graphicsScene()->clearSelection();
+        m_guiDoc->graphicsScene()->redraw();
+    }
+    m_vecSelectedOwner.clear();
+
+    this->updateMessagePanel();
+}
+
+void WidgetMeasure::clearPinnedMeasurements()
+{
+    if (m_vecPinnedMeasureDisplay.empty())
+        return;
+
+    GraphicsScene* gfxScene = m_guiDoc ? m_guiDoc->graphicsScene() : nullptr;
+    if (gfxScene) {
+        for (const IMeasureDisplayPtr& measure : m_vecPinnedMeasureDisplay) {
+            foreachGraphicsObject(measure, [=](const GraphicsObjectPtr& gfxObject) {
+                gfxScene->eraseObject(gfxObject);
+            });
+        }
+    }
+
+    m_vecPinnedMeasureDisplay.clear();
+    if (gfxScene)
+        gfxScene->redraw();
+
+    this->updatePinnedButtons();
+    emit this->sizeAdjustmentRequested();
+}
+
+int WidgetMeasure::pinnedMeasurementCount() const
+{
+    return static_cast<int>(m_vecPinnedMeasureDisplay.size());
 }
 
 QString WidgetMeasure::copyableText() const
@@ -512,12 +610,62 @@ void WidgetMeasure::eraseMeasureDisplay(const IMeasureDisplay* measure)
                 [=](const IMeasureDisplayPtr& ptr) { return ptr.get() == measure; }
     );
     if (it != m_vecMeasureDisplay.end()) {
-        foreachGraphicsObject(measure, [=](const GraphicsObjectPtr& gfxObject) {
-            m_guiDoc->graphicsScene()->eraseObject(gfxObject);
-        });
+        if (m_guiDoc && m_guiDoc->graphicsScene()) {
+            foreachGraphicsObject(measure, [=](const GraphicsObjectPtr& gfxObject) {
+                m_guiDoc->graphicsScene()->eraseObject(gfxObject);
+            });
+        }
 
         m_vecMeasureDisplay.erase(it);
     }
+}
+
+bool WidgetMeasure::isPinnedGraphicsObject(const GraphicsObjectPtr& gfxObject) const
+{
+    if (gfxObject.IsNull())
+        return false;
+
+    for (const IMeasureDisplayPtr& measure : m_vecPinnedMeasureDisplay) {
+        if (!measure)
+            continue;
+        const int count = measure->graphicsObjectsCount();
+        for (int i = 0; i < count; ++i) {
+            if (measure->graphicsObjectAt(i) == gfxObject)
+                return true;
+        }
+    }
+
+    return false;
+}
+
+void WidgetMeasure::detachGuiDocument()
+{
+    m_connGuiDocumentErased.disconnect();
+    m_connGraphicsSelectionChanged.disconnect();
+    m_connDocumentEntityAdded.disconnect();
+
+    if (m_guiDoc && m_guiDoc->graphicsScene()) {
+        GraphicsScene* gfxScene = m_guiDoc->graphicsScene();
+        const bool hadAnyDisplay = !m_vecMeasureDisplay.empty() || !m_vecPinnedMeasureDisplay.empty();
+        for (const IMeasureDisplayPtr& measure : m_vecMeasureDisplay) {
+            foreachGraphicsObject(measure, [=](const GraphicsObjectPtr& gfxObject) {
+                gfxScene->eraseObject(gfxObject);
+            });
+        }
+        for (const IMeasureDisplayPtr& measure : m_vecPinnedMeasureDisplay) {
+            foreachGraphicsObject(measure, [=](const GraphicsObjectPtr& gfxObject) {
+                gfxScene->eraseObject(gfxObject);
+            });
+        }
+        if (hadAnyDisplay)
+            gfxScene->redraw();
+    }
+
+    m_vecMeasureDisplay.clear();
+    m_vecPinnedMeasureDisplay.clear();
+    m_vecLinkGfxOwnerMeasure.clear();
+    m_vecSelectedOwner.clear();
+    m_guiDoc = nullptr;
 }
 
 void WidgetMeasure::addLink(const GraphicsOwnerPtr& owner, const IMeasureDisplayPtr& measure)
