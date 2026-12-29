@@ -2176,7 +2176,12 @@ void TestAppWidgets::V120_UiAndDesktop_test()
             QStringLiteral("C:/b.step")
         };
         QVERIFY(secondary.sendOpenFilesToPrimary(expectedFiles, 2000));
-        QVERIFY(QTest::qWaitFor([&] { return signalCount == 1 && receivedFiles == expectedFiles; }, 3000));
+        QVERIFY(QTest::qWaitFor([&] {
+            return signalCount == 1
+                && receivedFiles.size() == expectedFiles.size()
+                && receivedFiles.at(0) == expectedFiles.at(0)
+                && receivedFiles.at(1) == expectedFiles.at(1);
+        }, 3000));
 
         // Empty list sends wake-up token and still delivers openFilesRequested({})
         QVERIFY(secondary.sendOpenFilesToPrimary({}, 2000));
