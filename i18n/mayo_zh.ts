@@ -1,4 +1,5 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS[]>
 <TS version="2.1" language="zh_CN">
 <context>
     <name>Mayo::AppModule</name>
@@ -106,12 +107,12 @@
         <translation>外部工具</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="229" />
+        <location filename="../src/app/app_module_properties.cpp" line="239" />
         <source>Language used for the application. Change will take effect after application restart</source>
         <translation>应用程序使用的语言。更改将在重启应用程序后生效</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="233" />
+        <location filename="../src/app/app_module_properties.cpp" line="243" />
         <source>Action to be done after some opened document file is changed(modified) externally
 
 Select options `{0}` or `{1}` so the application monitors changes made to opened files
@@ -128,12 +129,12 @@ Select `{1}` to automatically reload documents without any user interaction</sou
 选择 `{1}` 可无需用户操作自动重新加载文档</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="242" />
+        <location filename="../src/app/app_module_properties.cpp" line="252" />
         <source>In case where multiple documents are opened, make sure the document displayed in the 3D view corresponds to what is selected in the model tree</source>
         <translation>当多个文档同时打开时，确保 3D 视图中显示的文档与模型树中所选内容一致</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="246" />
+        <location filename="../src/app/app_module_properties.cpp" line="256" />
         <source>Force usage of the fallback Qt widget to display OpenGL graphics.
 
 When `OFF` the application will try to use OpenGL framebuffer for rendering, this allows to display overlay widgets(eg measure tools panel) with translucid background. However using OpenGL framebuffer might cause troubles for some users(eg empty 3D window) especially on macOS.
@@ -150,22 +151,22 @@ This option is applicable when OpenCascade ≥ 7.6 version. Change will take eff
 此选项适用于 OpenCascade ≥ 7.6 版本。更改将在重启应用程序后生效</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="260" />
+        <location filename="../src/app/app_module_properties.cpp" line="270" />
         <source>Controls precision of the mesh to be computed from the BRep shape</source>
         <translation>控制从 BRep 形状计算网格的精度</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="263" />
+        <location filename="../src/app/app_module_properties.cpp" line="273" />
         <source>For the tessellation of faces the chordal deflection limits the distance between a curve and its tessellation</source>
         <translation>在面的三角化中，弦高误差限制曲线与其离散结果之间的距离</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="267" />
+        <location filename="../src/app/app_module_properties.cpp" line="277" />
         <source>For the tessellation of faces the angular deflection limits the angle between subsequent segments in a polyline</source>
         <translation>在面的曲面细分中，角偏差限制了折线中相邻线段之间的角度</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="271" />
+        <location filename="../src/app/app_module_properties.cpp" line="281" />
         <source>Relative computation of edge tolerance
 
 If activated, deflection used for the polygonalisation of each edge will be `ChordalDeflection` &amp;#215; `SizeOfEdge`. The deflection used for the faces will be the maximum deflection of their edges.</source>
@@ -174,347 +175,407 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
 若激活，每条边多边形化所用的偏差为 `ChordalDeflection`  &amp;#215; `SizeOfEdge`。面所用的偏差为其各边偏差的最大值。</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="278" />
+        <location filename="../src/app/app_module_properties.cpp" line="288" />
         <source>White</source>
         <translation>纯白</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="279" />
+        <location filename="../src/app/app_module_properties.cpp" line="289" />
         <source>Transparent</source>
         <translation>透明</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="281" />
+        <location filename="../src/app/app_module_properties.cpp" line="290" />
+        <source>Four</source>
+        <translation>4 方向</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="291" />
+        <source>Eight</source>
+        <translation>8 方向</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="293" />
         <source>3D view manipulation shortcuts configuration to mimic other common CAD applications</source>
         <translation>3D 视图操作快捷键配置，以模拟其他常用 CAD 软件的操作方式</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="284" />
+        <location filename="../src/app/app_module_properties.cpp" line="296" />
         <source>Angle increment used to turn(rotate) the 3D view around the normal of the view plane(Z axis frame reference)</source>
         <translation>围绕视图平面法线（Z 轴参考系）旋转 3D 视图时所用的角度增量</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="286" />
+        <location filename="../src/app/app_module_properties.cpp" line="298" />
         <source>Corner where 3D view cube is located</source>
         <translation>3D 视图立方体所在的角落</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="288" />
+        <location filename="../src/app/app_module_properties.cpp" line="300" />
         <source>Invert mouse wheel zoom direction in the 3D viewport</source>
         <translation>反转 3D 视口中鼠标滚轮的缩放方向</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="291" />
+        <location filename="../src/app/app_module_properties.cpp" line="303" />
         <source>Zoom towards the 3D point under the mouse cursor instead of the viewport center</source>
         <translation>以鼠标指针下方的 3D 点为中心进行缩放，而不是视口中心</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="294" />
+        <location filename="../src/app/app_module_properties.cpp" line="306" />
         <source>Rotation inertia damping factor in [0.0, 0.95] (0 = immediate stop, higher = smoother decay)</source>
         <translation>旋转惯性阻尼系数，范围 [0.0, 0.95]（0 表示立即停止，数值越大衰减越平滑）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="297" />
+        <location filename="../src/app/app_module_properties.cpp" line="309" />
         <source>Background used when copying a clean UI-free 3D viewport screenshot to the clipboard</source>
         <translation>复制无界面 3D 视口截图到剪贴板时使用的背景</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="302" />
+        <location filename="../src/app/app_module_properties.cpp" line="312" />
+        <source>Use physically-based rendering (PBR) metallic-roughness shading in the 3D viewport</source>
+        <translation>在 3D 视图中启用基于物理的渲染（PBR）金属/粗糙度着色</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="315" />
+        <source>Temporarily disable anti-aliasing during 3D rotation, pan, and zoom on large assemblies to keep frame rates smooth</source>
+        <translation>在大型装配体旋转、平移和缩放拖动时临时降载抗锯齿以保持画面流畅，松手后立即恢复</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="318" />
+        <source>Enable SolidWorks-style right-mouse-drag radial gesture wheel in the 3D viewport</source>
+        <translation>在 3D 视图中启用 SolidWorks 风格右键拖动环形鼠标手势轮盘</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="321" />
+        <source>Number of directional commands on the right-mouse gesture wheel (4 or 8 directions)</source>
+        <translation>右键鼠标手势轮盘的方向命令数量（4 方向或 8 方向）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="326" />
         <source>Show or hide by default the trihedron centered at world origin. This doesn't affect 3D view of currently opened documents</source>
         <translation>默认显示或隐藏位于世界原点的三面体。此设置不影响当前已打开文档的 3D 视图</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="306" />
+        <location filename="../src/app/app_module_properties.cpp" line="330" />
         <source>Enable capping of currently clipped graphics</source>
         <translation>启用当前剖切图形的封口</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="309" />
+        <location filename="../src/app/app_module_properties.cpp" line="333" />
         <source>Enable capping hatch texture of currently clipped graphics</source>
         <translation>启用当前剖切图形封口的填充纹理</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="314" />
+        <location filename="../src/app/app_module_properties.cpp" line="338" />
         <source>Automatically expand compound shapes to assemblies. For some input models this allows 3D exploding</source>
         <translation>自动将复合形状展开为装配体。对于某些输入模型，此选项允许进行 3D 爆炸视图</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="319" />
+        <location filename="../src/app/app_module_properties.cpp" line="343" />
         <source>Solidworks2Mayo</source>
         <translation>Solidworks2Mayo（推荐单手）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="320" />
+        <location filename="../src/app/app_module_properties.cpp" line="344" />
         <source>StandardSolidWorks</source>
         <translation>标准 SolidWorks</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="321" />
+        <location filename="../src/app/app_module_properties.cpp" line="345" />
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="323" />
+        <location filename="../src/app/app_module_properties.cpp" line="347" />
         <source>Keyboard shortcut preset. Choosing a preset fills the bindings below; editing any key switches to Custom</source>
         <translation>键盘快捷键预设。选择预设后会自动填充下方键位；手动修改任意键位时将自动切换为自定义</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="326" />
+        <location filename="../src/app/app_module_properties.cpp" line="350" />
         <source>Shortcut to toggle the Measure panel (Qt key sequence format, e.g. Ctrl+F, M)</source>
         <translation>开关测量面板的快捷键（Qt 快捷键格式，例如 Ctrl+F、M）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="329" />
+        <location filename="../src/app/app_module_properties.cpp" line="353" />
         <source>Shortcut to hide/show selected parts (e.g. H)</source>
         <translation>隐藏/显示选中零部件的快捷键（例如 H）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="332" />
+        <location filename="../src/app/app_module_properties.cpp" line="356" />
         <source>Shortcut to show all hidden parts and exit isolate mode (e.g. Shift+H)</source>
         <translation>显示全部隐藏零部件并退出孤立模式的快捷键（例如 Shift+H）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="335" />
+        <location filename="../src/app/app_module_properties.cpp" line="359" />
         <source>Shortcut to switch display mode to Shaded with Edges (e.g. X)</source>
         <translation>切换为带边着色显示模式的快捷键（例如 X）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="338" />
+        <location filename="../src/app/app_module_properties.cpp" line="362" />
         <source>Shortcut to switch display mode to Wireframe (e.g. Z)</source>
         <translation>切换为线框显示模式的快捷键（例如 Z）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="341" />
+        <location filename="../src/app/app_module_properties.cpp" line="365" />
         <source>Shortcut to toggle section view or section by selected planar face (e.g. S)</source>
         <translation>开关剖面视图或沿选中平面剖切的快捷键（例如 S）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="344" />
+        <location filename="../src/app/app_module_properties.cpp" line="368" />
         <source>Shortcut for Normal To selected face or nearest orthogonal view (e.g. Space, Ctrl+8)</source>
         <translation>正视于选中面或对齐最近正交标准视图的快捷键（例如 Space、Ctrl+8）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="347" />
+        <location filename="../src/app/app_module_properties.cpp" line="371" />
         <source>Optional keyboard shortcut for Fit All (e.g. F; leave empty to use middle-mouse double-click only)</source>
         <translation>整屏显示全图的可选键盘快捷键（例如 F；留空则仅使用双击鼠标中键）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="350" />
+        <location filename="../src/app/app_module_properties.cpp" line="374" />
         <source>Shortcut to copy a clean UI-free 3D viewport screenshot to clipboard (e.g. Ctrl+Shift+C)</source>
         <translation>复制无界面干净 3D 视图截图到剪贴板的快捷键（例如 Ctrl+Shift+C）</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="355" />
+        <location filename="../src/app/app_module_properties.cpp" line="377" />
+        <source>Shortcut to open the quick Command &amp; Part Palette (e.g. Ctrl+K)</source>
+        <translation>打开全局命令与零件快搜面板的快捷键（例如 Ctrl+K）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.cpp" line="382" />
         <source>Path to SolidWorks executable (SLDWORKS.exe). Leave empty for automatic detection</source>
         <translation>SolidWorks 可执行文件 (SLDWORKS.exe) 路径。留空则自动检测</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.cpp" line="358" />
+        <location filename="../src/app/app_module_properties.cpp" line="385" />
         <source>Path to Bambu Studio executable (bambu-studio.exe). Leave empty for automatic detection</source>
         <translation>Bambu Studio 可执行文件 (bambu-studio.exe) 路径。留空则自动检测</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="76" />
+        <location filename="../src/app/app_module_properties.h" line="81" />
         <source>decimalCount</source>
         <translation>小数位数</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="77" />
+        <location filename="../src/app/app_module_properties.h" line="82" />
         <source>schema</source>
         <translation>模式</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="80" />
+        <location filename="../src/app/app_module_properties.h" line="85" />
         <source>recentFiles</source>
         <translation>最近文件</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="81" />
+        <location filename="../src/app/app_module_properties.h" line="86" />
         <source>lastOpenFolder</source>
         <translation>上次打开的文件夹</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="82" />
+        <location filename="../src/app/app_module_properties.h" line="87" />
         <source>lastSelectedFormatFilter</source>
         <translation>上次选择的格式过滤器</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="83" />
+        <location filename="../src/app/app_module_properties.h" line="88" />
         <source>actionOnDocumentFileChange</source>
         <translation>文档文件变更后的操作</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="84" />
+        <location filename="../src/app/app_module_properties.h" line="89" />
         <source>linkWithDocumentSelector</source>
         <translation>与文档选择器联动</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="85" />
+        <location filename="../src/app/app_module_properties.h" line="90" />
         <source>forceOpenGlFallbackWidget</source>
         <translation>强制使用 OpenGL 备用控件</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="86" />
+        <location filename="../src/app/app_module_properties.h" line="91" />
         <source>appUiState</source>
         <translation>应用程序界面状态</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="89" />
+        <location filename="../src/app/app_module_properties.h" line="94" />
         <source>meshingQuality</source>
         <translation>质量</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="90" />
+        <location filename="../src/app/app_module_properties.h" line="95" />
         <source>meshingChordalDeflection</source>
         <translation>弦偏差</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="91" />
+        <location filename="../src/app/app_module_properties.h" line="96" />
         <source>meshingAngularDeflection</source>
         <translation>角偏差</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="92" />
+        <location filename="../src/app/app_module_properties.h" line="97" />
         <source>meshingRelative</source>
         <translation>相对值</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="94" />
+        <location filename="../src/app/app_module_properties.h" line="99" />
         <source>navigationStyle</source>
         <translation>视图导航样式</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="96" />
+        <location filename="../src/app/app_module_properties.h" line="101" />
         <source>defaultShowOriginTrihedron</source>
         <translation>默认显示原点三面体</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="97" />
+        <location filename="../src/app/app_module_properties.h" line="102" />
         <source>instantZoomFactor</source>
         <translation>即时缩放倍率</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="98" />
+        <location filename="../src/app/app_module_properties.h" line="103" />
         <source>turnViewAngleIncrement</source>
         <translation>视图旋转角度增量</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="99" />
+        <location filename="../src/app/app_module_properties.h" line="104" />
         <source>invertWheelZoom</source>
         <translation>反转滚轮缩放</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="100" />
+        <location filename="../src/app/app_module_properties.h" line="105" />
         <source>zoomToCursor</source>
         <translation>跟随鼠标位置缩放</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="101" />
+        <location filename="../src/app/app_module_properties.h" line="106" />
         <source>rotationDamping</source>
         <translation>旋转阻尼</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="102" />
+        <location filename="../src/app/app_module_properties.h" line="107" />
         <source>screenshotBackground</source>
         <translation>截图背景</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="104" />
+        <location filename="../src/app/app_module_properties.h" line="108" />
+        <source>pbrShading</source>
+        <translation>PBR 金属质感着色</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.h" line="109" />
+        <source>dynamicRotationLod</source>
+        <translation>大装配体动态降载（LOD）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.h" line="110" />
+        <source>mouseGesturesEnabled</source>
+        <translation>启用右键鼠标手势轮盘</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.h" line="112" />
+        <source>mouseGestureDirections</source>
+        <translation>鼠标手势方向数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.h" line="114" />
         <source>cappingOn</source>
         <translation>封口</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="105" />
+        <location filename="../src/app/app_module_properties.h" line="115" />
         <source>cappingHatchOn</source>
         <translation>封口填充</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="107" />
+        <location filename="../src/app/app_module_properties.h" line="117" />
         <source>color</source>
         <translation>颜色</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="108" />
+        <location filename="../src/app/app_module_properties.h" line="118" />
         <source>edgeColor</source>
         <translation>边颜色</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="109" />
+        <location filename="../src/app/app_module_properties.h" line="119" />
         <source>material</source>
         <translation>材质</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="110" />
+        <location filename="../src/app/app_module_properties.h" line="120" />
         <source>showEgesOn</source>
         <translation>显示边</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="111" />
+        <location filename="../src/app/app_module_properties.h" line="121" />
         <source>showNodesOn</source>
         <translation>显示节点</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="113" />
+        <location filename="../src/app/app_module_properties.h" line="123" />
         <source>autoExpandCompoundToAssembly</source>
         <translation>自动将复合体展开为装配体</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="115" />
+        <location filename="../src/app/app_module_properties.h" line="125" />
         <source>shortcutPreset</source>
         <translation>快捷键预设</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="116" />
+        <location filename="../src/app/app_module_properties.h" line="126" />
         <source>shortcutMeasure</source>
         <translation>测量</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="117" />
+        <location filename="../src/app/app_module_properties.h" line="127" />
         <source>shortcutToggleVisibility</source>
         <translation>隐藏/显示所选</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="118" />
+        <location filename="../src/app/app_module_properties.h" line="128" />
         <source>shortcutShowAllHidden</source>
         <translation>显示全部隐藏</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="119" />
+        <location filename="../src/app/app_module_properties.h" line="129" />
         <source>shortcutDisplayShadedWithEdges</source>
         <translation>带边着色</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="120" />
+        <location filename="../src/app/app_module_properties.h" line="130" />
         <source>shortcutDisplayWireframe</source>
         <translation>线框</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="121" />
+        <location filename="../src/app/app_module_properties.h" line="131" />
         <source>shortcutToggleSection</source>
         <translation>剖面视图</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="122" />
+        <location filename="../src/app/app_module_properties.h" line="132" />
         <source>shortcutNormalTo</source>
         <translation>正视于</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="123" />
+        <location filename="../src/app/app_module_properties.h" line="133" />
         <source>shortcutFitAll</source>
         <translation>整屏显示全图</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="124" />
+        <location filename="../src/app/app_module_properties.h" line="134" />
         <source>shortcutCopyScreenshot</source>
         <translation>复制干净截图</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="126" />
+        <location filename="../src/app/app_module_properties.h" line="135" />
+        <source>shortcutCommandPalette</source>
+        <translation>全局命令/零件快搜</translation>
+    </message>
+    <message>
+        <location filename="../src/app/app_module_properties.h" line="137" />
         <source>solidWorksExePath</source>
         <translation>SolidWorks 路径</translation>
     </message>
     <message>
-        <location filename="../src/app/app_module_properties.h" line="127" />
+        <location filename="../src/app/app_module_properties.h" line="138" />
         <source>bambuStudioExePath</source>
         <translation>Bambu Studio 路径</translation>
     </message>
@@ -969,6 +1030,36 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
         <translation>切换临时按零件自动着色模式</translation>
     </message>
     <message>
+        <location filename="../src/app/commands_display.cpp" line="609" />
+        <source>PBR Metallic Shading</source>
+        <translation>PBR 金属质感着色</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_display.cpp" line="610" />
+        <source>Toggle physically-based metallic shading (RealView style)</source>
+        <translation>切换基于物理的金属质感着色（RealView 风格）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_display.cpp" line="691" />
+        <source>Fast Preview Meshing</source>
+        <translation>极速预览网格精度</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_display.cpp" line="692" />
+        <source>Use coarse tessellation for faster loading of large assemblies</source>
+        <translation>使用低精度网格以加快大型装配体加载速度</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_display.cpp" line="715" />
+        <source>Meshing quality set to Normal (applies to newly opened models)</source>
+        <translation>网格精度已恢复为标准（对新打开的模型生效）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_display.cpp" line="716" />
+        <source>Meshing quality set to Fast Preview (applies to newly opened models)</source>
+        <translation>网格精度已切换为极速预览（对新打开的模型生效）</translation>
+    </message>
+    <message>
         <location filename="../src/app/commands_file.cpp" line="53" />
         <source>%1 files(%2)</source>
         <extracomment>%1 is the format identifier and %2 is the file filters string</extracomment>
@@ -1145,82 +1236,122 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
         <translation>关于 %1</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="33" />
-        <location filename="../src/app/commands_tools.cpp" line="34" />
+        <location filename="../src/app/commands_tools.cpp" line="37" />
+        <location filename="../src/app/commands_tools.cpp" line="38" />
         <source>Save View to Image</source>
         <translation>将视图保存为图像</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="55" />
-        <location filename="../src/app/commands_tools.cpp" line="56" />
+        <location filename="../src/app/commands_tools.cpp" line="59" />
+        <location filename="../src/app/commands_tools.cpp" line="60" />
         <source>Inspect XDE</source>
         <translation>检查 XDE</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="94" />
-        <location filename="../src/app/commands_tools.cpp" line="95" />
+        <location filename="../src/app/commands_tools.cpp" line="98" />
+        <location filename="../src/app/commands_tools.cpp" line="99" />
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="109" />
+        <location filename="../src/app/commands_tools.cpp" line="113" />
         <source>Mass Properties...</source>
         <translation>质量属性...</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="110" />
+        <location filename="../src/app/commands_tools.cpp" line="114" />
         <source>Compute bounding box, volume, mass, and inertia</source>
         <translation>计算包围盒、体积、质量和转动惯量</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="133" />
+        <location filename="../src/app/commands_tools.cpp" line="137" />
         <source>Interference Detection...</source>
         <translation>干涉检测...</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="134" />
+        <location filename="../src/app/commands_tools.cpp" line="138" />
         <source>Detect static interferences between assembly parts</source>
         <translation>检测装配体零件之间的静态干涉</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="158" />
+        <location filename="../src/app/commands_tools.cpp" line="162" />
         <source>Open with SolidWorks</source>
         <translation>用 SolidWorks 打开</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="159" />
+        <location filename="../src/app/commands_tools.cpp" line="163" />
         <source>Open current document or selected part in SolidWorks</source>
         <translation>在 SolidWorks 中打开当前文档或所选零件</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="192" />
+        <location filename="../src/app/commands_tools.cpp" line="196" />
         <source>Send to Bambu Studio</source>
         <translation>发送到 Bambu Studio</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="193" />
+        <location filename="../src/app/commands_tools.cpp" line="197" />
         <source>Export selected part or assembly to STL and open in Bambu Studio</source>
         <translation>将所选零件或装配体导出为 STL 并在 Bambu Studio 中打开</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="226" />
+        <location filename="../src/app/commands_tools.cpp" line="230" />
         <source>Copy Clean Screenshot</source>
         <translation>复制纯净截图</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="227" />
+        <location filename="../src/app/commands_tools.cpp" line="231" />
         <source>Copy UI-free 3D viewport image to clipboard (Ctrl+Shift+C)</source>
         <translation>复制无界面 3D 视口图像到剪贴板 (Ctrl+Shift+C)</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="244" />
+        <location filename="../src/app/commands_tools.cpp" line="248" />
         <source>Clean screenshot copied to clipboard</source>
         <translation>纯净截图已复制到剪贴板</translation>
     </message>
     <message>
-        <location filename="../src/app/commands_tools.cpp" line="246" />
+        <location filename="../src/app/commands_tools.cpp" line="250" />
         <source>Failed to capture clean screenshot</source>
         <translation>截取纯净截图失败</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="263" />
+        <source>Geometry Diff...</source>
+        <translation>3D 几何版本对比...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="264" />
+        <source>Compare active 3D model against another CAD file or two selected parts</source>
+        <translation>将当前 3D 模型与另一版 CAD 文件或两个选中零件进行精确几何差异对比</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="287" />
+        <source>Assembly BOM...</source>
+        <translation>装配体 BOM 清单...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="288" />
+        <source>Generate assembly Bill of Materials with dimensions, mass, and CSV/Markdown export</source>
+        <translation>汇总装配体零件数量、包围盒尺寸与质量，支持导出 CSV / Markdown</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="311" />
+        <source>3D Print Pre-Check (DFM)...</source>
+        <translation>3D 打印预检（DFM）...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="312" />
+        <source>Analyze overhang angles and preview printer build volume</source>
+        <translation>分析悬垂角支撑区域并预览打印机热床成型体积</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="359" />
+        <source>Command Palette...</source>
+        <translation>命令与零件快搜...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/commands_tools.cpp" line="360" />
+        <source>Quick search commands and assembly parts (Ctrl+K)</source>
+        <translation>快速搜索命令和装配体零件 (Ctrl+K)</translation>
     </message>
     <message>
         <location filename="../src/app/commands_window.cpp" line="22" />
@@ -1313,15 +1444,469 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
         <source>OpenCascade %1</source>
         <translation>OpenCascade %1</translation>
     </message>
+    
     <message>
-        <location filename="../src/app/dialog_about.cpp" line="27" />
-        <source>%1 By %2</source>
-        <translation>%1 — 由 %2 开发</translation>
+        <location filename="../src/app/dialog_about.cpp" line="31" />
+        <source>%1 (Based on %2 v0.10.0 by %3)</source>
+        <translation>%1（基于 %3 的 %2 v0.10.0）</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_about.cpp" line="48" />
+        <location filename="../src/app/dialog_about.cpp" line="51" />
         <source>%1 %2</source>
         <translation>%1 %2</translation>
+    </message>
+</context>
+<context>
+    <name>Mayo::DialogBom</name>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="58" />
+        <source>6061 Aluminum (2.70 g/cm³)</source>
+        <translation>6061 铝合金 (2.70 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="59" />
+        <source>304 Stainless Steel (7.93 g/cm³)</source>
+        <translation>304 不锈钢 (7.93 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="60" />
+        <source>45 Steel (7.85 g/cm³)</source>
+        <translation>45 号钢 (7.85 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="61" />
+        <source>PLA (1.24 g/cm³)</source>
+        <translation>PLA (1.24 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="62" />
+        <source>PETG (1.27 g/cm³)</source>
+        <translation>PETG (1.27 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="63" />
+        <source>Carbon Plate (1.60 g/cm³)</source>
+        <translation>碳纤维板 (1.60 g/cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="64" />
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="105" />
+        <source>Bill of Materials (BOM)</source>
+        <translation>装配体物料清单 (BOM)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="112" />
+        <source>Material &amp; Scope</source>
+        <translation>材料与范围</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="116" />
+        <source>Material:</source>
+        <translation>材料：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="123" />
+        <source>Density:</source>
+        <translation>密度：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="128" />
+        <source> g/cm³</source>
+        <translation> g/cm³</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="134" />
+        <source>Full Assembly</source>
+        <translation>整个装配体</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="135" />
+        <source>Selected Items</source>
+        <translation>当前所选</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="142" />
+        <source>Filter parts...</source>
+        <translation>搜索筛选零件...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="153" />
+        <source>#</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="154" />
+        <source>Part Name</source>
+        <translation>零件名称</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="155" />
+        <source>Qty</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="156" />
+        <source>Dimensions L × W × H (mm)</source>
+        <translation>包围盒尺寸 长×宽×高 (mm)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="157" />
+        <source>Unit Vol (cm³)</source>
+        <translation>单件体积 (cm³)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="158" />
+        <source>Unit Mass (g)</source>
+        <translation>单件质量 (g)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="159" />
+        <source>Total Mass (g)</source>
+        <translation>小计质量 (g)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="189" />
+        <source>Export CSV...</source>
+        <translation>导出 CSV...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="190" />
+        <source>Copy Markdown</source>
+        <translation>复制 Markdown</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="191" />
+        <source>Copy CSV</source>
+        <translation>复制 CSV</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="352" />
+        <location filename="../src/app/dialog_bom.cpp" line="356" />
+        <location filename="../src/app/dialog_bom.cpp" line="360" />
+        <source>N/A</source>
+        <translation>不适用</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="391" />
+        <source>Unique parts: %1 | Total instances: %2 | Total volume: %3 cm³ | Total mass: %4 g (%5 kg)</source>
+        <translation>独立零件：%1 种 | 实例总数：%2 件 | 总体积：%3 cm³ | 估算总重：%4 g (%5 kg)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="461" />
+        <source>Export BOM to CSV</source>
+        <translation>导出 BOM 为 CSV</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="463" />
+        <source>CSV Files (*.csv);;All Files (*.*)</source>
+        <translation>CSV 文件 (*.csv);;所有文件 (*.*)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="472" />
+        <location filename="../src/app/dialog_bom.cpp" line="484" />
+        <source>Export CSV</source>
+        <translation>导出 CSV</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="473" />
+        <source>Failed to open file for writing:
+%1</source>
+        <translation>无法写入目标文件：
+%1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="485" />
+        <source>Failed to write complete BOM data to:
+%1</source>
+        <translation>写入 BOM 数据不完整：
+%1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_bom.cpp" line="491" />
+        <source>Exported BOM CSV: %1</source>
+        <translation>已导出 BOM CSV：%1</translation>
+    </message>
+</context>
+<context>
+    <name>Mayo::DialogCommandPalette</name>
+    <message>
+        <location filename="../src/app/dialog_command_palette.cpp" line="208" />
+        <source>Search commands or assembly parts...</source>
+        <translation>搜索命令或装配体零件...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_command_palette.cpp" line="228" />
+        <source>No matching commands or parts</source>
+        <translation>未找到匹配的命令或零件</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_command_palette.cpp" line="415" />
+        <source>&lt;unnamed&gt;</source>
+        <translation>&lt;未命名&gt;</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_command_palette.cpp" line="422" />
+        <source>[Part] %1</source>
+        <translation>[零件] %1</translation>
+    </message>
+</context>
+<context>
+    <name>Mayo::DialogGeometryDiff</name>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="121" />
+        <source>IO system is not available.</source>
+        <translation>文件导入导出系统不可用。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="133" />
+        <source>Failed to create temporary document.</source>
+        <translation>创建临时对比文档失败。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="158" />
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="159" />
+        <source>Failed to import CAD file: %1</source>
+        <translation>导入对比 CAD 文件失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="166" />
+        <source>External CAD file contains no BRep geometry.</source>
+        <translation>外部 CAD 文件中不包含有效 BRep 实体。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="182" />
+        <source>Geometry Diff (3D Revision Compare)</source>
+        <translation>3D 几何版本对比（改图找茬）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="190" />
+        <source>Comparison Mode</source>
+        <translation>对比模式</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="193" />
+        <source>Compare active model with external CAD file...</source>
+        <translation>将当前模型与外部 CAD 文件对比...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="199" />
+        <source>Select STEP, IGES, or BREP revision file...</source>
+        <translation>选择要对比的 STEP / IGES / BREP 文件...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="200" />
+        <source>...</source>
+        <translation>...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="202" />
+        <source>Browse CAD file</source>
+        <translation>浏览 CAD 文件</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="207" />
+        <source>Compare two selected parts in active assembly</source>
+        <translation>对比当前装配体中选中的两个零件</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="217" />
+        <source>Run Diff</source>
+        <translation>开始对比</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="218" />
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="233" />
+        <source>Ready.</source>
+        <translation>就绪。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="238" />
+        <source>Comparison Summary</source>
+        <translation>几何差异汇总</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="249" />
+        <source>Status:</source>
+        <translation>对比结果：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="250" />
+        <source>Base Volume:</source>
+        <translation>基准体积：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="251" />
+        <source>Target Volume:</source>
+        <translation>目标体积：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="252" />
+        <source>Added Volume (Green):</source>
+        <translation>新增体积（绿）：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="253" />
+        <source>Removed Volume (Red):</source>
+        <translation>削去体积（红）：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="254" />
+        <source>Net Delta:</source>
+        <translation>净体积变化：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="255" />
+        <source>Centroid Shift:</source>
+        <translation>质心偏移量：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="259" />
+        <source>Overlay Layers</source>
+        <translation>3D 差异显示图层</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="261" />
+        <source>Show Added (Green)</source>
+        <translation>显示新增材料（绿）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="262" />
+        <source>Show Removed (Red)</source>
+        <translation>显示削去材料（红）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="263" />
+        <source>Show Unchanged (Translucent Gray)</source>
+        <translation>显示未变区域（半透明灰）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="274" />
+        <source>Clear Diff</source>
+        <translation>清除对比</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="371" />
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="488" />
+        <source>No active document.</source>
+        <translation>没有活动文档。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="378" />
+        <source>Select 2 parts in the 3D view or model tree (currently selected: %1).</source>
+        <translation>请在 3D 视图或模型树中选中 2 个零件（当前已选：%1 个）。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="386" />
+        <source>Base: %1   |   Target: %2</source>
+        <translation>基准：%1   |   目标：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="395" />
+        <source>CAD Files (*.step *.stp *.iges *.igs *.brep *.brp);;STEP Files (*.step *.stp);;IGES Files (*.iges *.igs);;BREP Files (*.brep *.brp);;All Files (*.*)</source>
+        <translation>CAD 文件 (*.step *.stp *.iges *.igs *.brep *.brp);;STEP 文件 (*.step *.stp);;IGES 文件 (*.iges *.igs);;BREP 文件 (*.brep *.brp);;所有文件 (*.*)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="404" />
+        <source>Select Revision CAD File to Compare</source>
+        <translation>选择要对比的 CAD 版本文件</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="436" />
+        <source>Geometry diff cancelled.</source>
+        <translation>几何对比已取消。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="501" />
+        <source>Please select an external CAD file to compare.</source>
+        <translation>请先选择一个用于对比的外部 CAD 文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="505" />
+        <source>File does not exist: %1</source>
+        <translation>文件不存在：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="523" />
+        <source>Active model contains no BRep solid geometry.</source>
+        <translation>当前模型中不包含封闭 BRep 实体。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="530" />
+        <source>Please select at least 2 parts in the active assembly.</source>
+        <translation>请在当前装配体中至少选中 2 个零件。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="537" />
+        <source>Both selected parts must contain valid BRep geometry.</source>
+        <translation>所选的两个零件均需包含有效 BRep 实体。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="543" />
+        <source>Computing geometry diff...</source>
+        <translation>正在计算 3D 几何差异...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="563" />
+        <source>Loading external CAD file and comparing geometry...</source>
+        <translation>正在加载外部 CAD 文件并计算几何差异...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="564" />
+        <source>Comparing selected parts...</source>
+        <translation>正在对比选中的两个零件...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="580" />
+        <source>Failed to load external CAD geometry.</source>
+        <translation>加载外部 CAD 几何失败。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="617" />
+        <source>Geometry diff (%1)...</source>
+        <translation>正在对比几何 (%1)...</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="636" />
+        <source>Geometry Diff</source>
+        <translation>3D 几何对比</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="661" />
+        <source>Comparison failed: both models must contain closed BRep solids.</source>
+        <translation>对比失败：两个模型都必须包含封闭 BRep 实体。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="666" />
+        <source>Models are geometrically identical within tolerance.</source>
+        <translation>在公差范围内两个模型几何完全一致。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="668" />
+        <source>Geometry differences detected. Toggle overlay layers below to inspect.</source>
+        <translation>已检出几何差异，可勾选下方图层分别查看新增/削去/未变区域。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="676" />
+        <source>N/A</source>
+        <translation>不适用</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="690" />
+        <source>IDENTICAL</source>
+        <translation>完全一致</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_geometry_diff.cpp" line="694" />
+        <source>DIFFERENCES FOUND</source>
+        <translation>存在几何差异</translation>
     </message>
 </context>
 <context>
@@ -1420,113 +2005,118 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
 <context>
     <name>Mayo::DialogInterference</name>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="51" />
+        <location filename="../src/app/dialog_interference.cpp" line="52" />
         <source>Assembly Interference Detection</source>
         <translation>装配体干涉检测</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="57" />
+        <location filename="../src/app/dialog_interference.cpp" line="58" />
         <source>Detection Scope</source>
         <translation>检测范围</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="59" />
+        <location filename="../src/app/dialog_interference.cpp" line="61" />
         <source>Selected Parts</source>
         <translation>所选零件</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="60" />
+        <location filename="../src/app/dialog_interference.cpp" line="62" />
         <source>Full Assembly</source>
         <translation>整个装配体</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="61" />
+        <location filename="../src/app/dialog_interference.cpp" line="63" />
         <source>Check Interference</source>
         <translation>检查干涉</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="62" />
+        <location filename="../src/app/dialog_interference.cpp" line="64" />
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="79" />
+        <location filename="../src/app/dialog_interference.cpp" line="74" />
+        <source>Make interfering parts translucent</source>
+        <translation>使干涉零件半透明透视</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_interference.cpp" line="86" />
         <source>Ready.</source>
         <translation>就绪。</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="86" />
+        <location filename="../src/app/dialog_interference.cpp" line="93" />
         <source>Part A</source>
         <translation>零件 A</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="87" />
+        <location filename="../src/app/dialog_interference.cpp" line="94" />
         <source>Part B</source>
         <translation>零件 B</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="88" />
+        <location filename="../src/app/dialog_interference.cpp" line="95" />
         <source>Volume (mm³)</source>
         <translation>体积 (mm³)</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="89" />
+        <location filename="../src/app/dialog_interference.cpp" line="96" />
         <source>Volume (cm³)</source>
         <translation>体积 (cm³)</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="101" />
+        <location filename="../src/app/dialog_interference.cpp" line="108" />
         <source>Clear Highlights</source>
         <translation>清除高亮</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="189" />
+        <location filename="../src/app/dialog_interference.cpp" line="200" />
         <source>Detection cancelled.</source>
         <translation>检测已取消。</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="215" />
+        <location filename="../src/app/dialog_interference.cpp" line="227" />
         <source>No active document.</source>
         <translation>没有活动文档。</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="243" />
+        <location filename="../src/app/dialog_interference.cpp" line="255" />
         <source>At least 2 BRep parts are required for interference detection.</source>
         <translation>干涉检测至少需要 2 个 BRep 零件。</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="248" />
+        <location filename="../src/app/dialog_interference.cpp" line="260" />
         <source>Checking %1 parts...</source>
         <translation>正在检查 %1 个零件...</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="262" />
+        <location filename="../src/app/dialog_interference.cpp" line="274" />
         <source>Checking %1 parts for interference...</source>
         <translation>正在检查 %1 个零件的干涉情况...</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="294" />
+        <location filename="../src/app/dialog_interference.cpp" line="306" />
         <source>Checking interference pairs (%1)...</source>
         <translation>正在检测干涉对 (%1)...</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="313" />
+        <location filename="../src/app/dialog_interference.cpp" line="325" />
         <source>Interference Check</source>
         <translation>干涉检测</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="331" />
-        <location filename="../src/app/dialog_interference.cpp" line="332" />
+        <location filename="../src/app/dialog_interference.cpp" line="343" />
+        <location filename="../src/app/dialog_interference.cpp" line="344" />
         <source>Part #%1</source>
         <translation>零件 #%1</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="341" />
+        <location filename="../src/app/dialog_interference.cpp" line="353" />
         <source>No interference detected.</source>
         <translation>未检测到干涉。</translation>
     </message>
     <message>
-        <location filename="../src/app/dialog_interference.cpp" line="345" />
+        <location filename="../src/app/dialog_interference.cpp" line="357" />
         <source>Detected %1 interfering pair(s).</source>
         <translation>检测到 %1 对干涉零件。</translation>
     </message>
@@ -1804,6 +2394,149 @@ If activated, deflection used for the polygonalisation of each edge will be `Cho
         <location filename="../src/app/dialog_options.cpp" line="411" />
         <source>Restore values for the whole group</source>
         <translation>恢复整个组的值</translation>
+    </message>
+</context>
+<context>
+    <name>Mayo::DialogPrintDfm</name>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="54" />
+        <source>Bambu Lab A1 mini (180×180×180)</source>
+        <translation>Bambu Lab A1 mini (180×180×180)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="55" />
+        <source>Bambu Lab P1S / X1C / A1 (256×256×256)</source>
+        <translation>Bambu Lab P1S / X1C / A1 (256×256×256)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="56" />
+        <source>Bambu Lab H2D (350×320×325)</source>
+        <translation>Bambu Lab H2D (350×320×325)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="57" />
+        <source>Prusa MK4S (250×210×220)</source>
+        <translation>Prusa MK4S (250×210×220)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="58" />
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="103" />
+        <source>3D Printability &amp; Overhang Analysis (DFM)</source>
+        <translation>3D 打印预检与悬垂角分析 (DFM)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="111" />
+        <source>Analysis Scope</source>
+        <translation>分析范围</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="113" />
+        <source>Selected Parts</source>
+        <translation>所选零件</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="114" />
+        <source>Full Assembly</source>
+        <translation>整个装配体</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="115" />
+        <source>Analyze</source>
+        <translation>重新分析</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="123" />
+        <source>Printer &amp; Overhang Parameters</source>
+        <translation>打印机与悬垂参数</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="138" />
+        <source>Overhang Threshold:</source>
+        <translation>悬垂角阈值：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="148" />
+        <source>Printer Preset:</source>
+        <translation>机型预设：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="161" />
+        <source>Build Volume:</source>
+        <translation>成型体积：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="164" />
+        <source>Highlight overhang faces (Red)</source>
+        <translation>标红高亮需支撑悬垂面</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="165" />
+        <source>Show printer build volume box</source>
+        <translation>显示打印床包络线框</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="170" />
+        <source>3D Overlays:</source>
+        <translation>3D 叠加显示：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="174" />
+        <source>DFM Analysis Summary</source>
+        <translation>可打印性分析结果</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="181" />
+        <source>Dimensions (L × W × H):</source>
+        <translation>包围盒尺寸 (长 × 宽 × 高)：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="182" />
+        <source>Build Volume Fit:</source>
+        <translation>打印床适配：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="183" />
+        <source>Overhang Surface Area:</source>
+        <translation>悬垂面面积：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="184" />
+        <source>Overhang Triangles:</source>
+        <translation>悬垂三角面数：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="189" />
+        <source>Send to Bambu Studio</source>
+        <translation>发送到 Bambu Studio</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="190" />
+        <source>Clear Overlays</source>
+        <translation>清除叠加</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="404" />
+        <source>N/A</source>
+        <translation>不适用</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="422" />
+        <source>Fits build volume</source>
+        <translation>尺寸适配（可正常摆放）</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="434" />
+        <source>Exceeds build volume (%1)</source>
+        <translation>超出打印床范围 (%1)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/dialog_print_dfm.cpp" line="444" />
+        <source>%1 / %2 triangles</source>
+        <translation>%1 / %2 个三角面</translation>
     </message>
 </context>
 <context>
@@ -3346,91 +4079,96 @@ It can be disabled in order to minimize the size of the resulting file.</source>
 <context>
     <name>Mayo::Main</name>
     <message>
-        <location filename="../src/app/main.cpp" line="99" />
+        <location filename="../src/app/main.cpp" line="102" />
         <source>Theme for the UI(classic|dark)</source>
         <translation>界面主题（classic|dark）</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="100" />
+        <location filename="../src/app/main.cpp" line="103" />
         <source>name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="113" />
+        <location filename="../src/app/main.cpp" line="116" />
         <location filename="../src/cli/main.cpp" line="229" />
         <source>Writes log messages into output file</source>
         <translation>将日志消息写入输出文件</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="120" />
+        <location filename="../src/app/main.cpp" line="123" />
         <location filename="../src/cli/main.cpp" line="236" />
         <source>Don't filter out debug log messages in release build</source>
         <translation>在发布版本中不过滤调试日志消息</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="126" />
+        <location filename="../src/app/main.cpp" line="129" />
         <location filename="../src/cli/main.cpp" line="248" />
         <source>Show detailed system information and quit</source>
         <translation>显示详细的系统信息并退出</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="131" />
+        <location filename="../src/app/main.cpp" line="135" />
+        <source>Always launch a new application window instead of reusing an existing instance</source>
+        <translation>始终启动新窗口，不复用已运行的程序实例</translation>
+    </message>
+    <message>
+        <location filename="../src/app/main.cpp" line="140" />
         <location filename="../src/cli/main.cpp" line="253" />
         <source>files</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="132" />
+        <location filename="../src/app/main.cpp" line="141" />
         <source>Files to open at startup, optionally</source>
         <translation>启动时可选择打开的文件</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="133" />
+        <location filename="../src/app/main.cpp" line="142" />
         <location filename="../src/cli/main.cpp" line="255" />
         <source>[files...]</source>
         <translation>[文件...]</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="174" />
+        <location filename="../src/app/main.cpp" line="184" />
         <location filename="../src/cli/main.cpp" line="301" />
         <source>OpenCascade settings file doesn't exist or is not readable [path=%1]</source>
         <translation>OpenCascade 设置文件不存在或不可读 [路径=%1]</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="181" />
+        <location filename="../src/app/main.cpp" line="191" />
         <location filename="../src/cli/main.cpp" line="308" />
         <source>OpenCascade settings file could not be loaded with QSettings [path=%1]</source>
         <translation>无法使用 QSettings 加载 OpenCascade 设置文件 [路径=%1]</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="339" />
+        <location filename="../src/app/main.cpp" line="371" />
         <location filename="../src/cli/main.cpp" line="402" />
         <source>Failed to load translation file [path=%1]</source>
         <translation>加载翻译文件失败 [路径=%1]</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="437" />
+        <location filename="../src/app/main.cpp" line="490" />
         <source>[%1] %2</source>
         <translation>[%1] %2</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="440" />
+        <location filename="../src/app/main.cpp" line="493" />
         <source>Unknown exception</source>
         <translation>未知异常</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="106" />
+        <location filename="../src/app/main.cpp" line="109" />
         <source>Settings file(INI format) to load at startup</source>
         <translation>启动时加载的设置文件（INI 格式）</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="92" />
+        <location filename="../src/app/main.cpp" line="95" />
         <source>Mayo the opensource 3D CAD viewer and converter</source>
         <translation>Mayo — 开源 3D CAD 查看器和转换器</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="107" />
-        <location filename="../src/app/main.cpp" line="114" />
+        <location filename="../src/app/main.cpp" line="110" />
+        <location filename="../src/app/main.cpp" line="117" />
         <location filename="../src/cli/main.cpp" line="202" />
         <location filename="../src/cli/main.cpp" line="215" />
         <location filename="../src/cli/main.cpp" line="223" />
@@ -3504,7 +4242,7 @@ It can be disabled in order to minimize the size of the resulting file.</source>
         <translation>没有提供要缓存的设置</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="307" />
+        <location filename="../src/app/main.cpp" line="336" />
         <location filename="../src/cli/main.cpp" line="378" />
         <source>Failed to load application settings file [path=%1]</source>
         <translation>加载应用程序设置文件失败 [路径=%1]</translation>
@@ -3515,7 +4253,7 @@ It can be disabled in order to minimize the size of the resulting file.</source>
         <translation>没有输入文件 → 无内容可导出</translation>
     </message>
     <message>
-        <location filename="../src/app/main.cpp" line="395" />
+        <location filename="../src/app/main.cpp" line="427" />
         <source>Failed to load theme '%1'</source>
         <translation>加载主题"%1"失败</translation>
     </message>
@@ -3553,28 +4291,28 @@ It can be disabled in order to minimize the size of the resulting file.</source>
         <translation>显示(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../src/app/mainwindow.cpp" line="291" />
+        <location filename="../src/app/mainwindow.cpp" line="305" />
         <source>Standard Views</source>
         <translation>标准视图</translation>
     </message>
     <message>
-        <location filename="../src/app/mainwindow.cpp" line="425" />
+        <location filename="../src/app/mainwindow.cpp" line="472" />
         <source>Information</source>
         <translation>信息</translation>
     </message>
     <message>
-        <location filename="../src/app/mainwindow.cpp" line="429" />
+        <location filename="../src/app/mainwindow.cpp" line="476" />
         <source>Warning</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../src/app/mainwindow.cpp" line="437" />
+        <location filename="../src/app/mainwindow.cpp" line="484" />
         <source>Question</source>
         <translation>询问</translation>
     </message>
     <message>
-        <location filename="../src/app/mainwindow.cpp" line="350" />
-        <location filename="../src/app/mainwindow.cpp" line="433" />
+        <location filename="../src/app/mainwindow.cpp" line="370" />
+        <location filename="../src/app/mainwindow.cpp" line="480" />
         <source>Error</source>
         <translation>错误</translation>
     </message>
@@ -3708,22 +4446,32 @@ It can be disabled in order to minimize the size of the resulting file.</source>
 <context>
     <name>Mayo::PropertyEditorI18N</name>
     <message>
-        <location filename="../src/app/property_editor_factory.cpp" line="172" />
+        <location filename="../src/app/property_editor_factory.cpp" line="190" />
+        <source>Clear shortcut</source>
+        <translation>清空快捷键</translation>
+    </message>
+    <message>
+        <location filename="../src/app/property_editor_factory.cpp" line="295" />
+        <source>Conflicts with another shortcut</source>
+        <translation>与其他快捷键存在冲突</translation>
+    </message>
+    <message>
+        <location filename="../src/app/property_editor_factory.cpp" line="328" />
         <source>Browse file ...</source>
         <translation>浏览文件...</translation>
     </message>
     <message>
-        <location filename="../src/app/property_editor_factory.cpp" line="188" />
+        <location filename="../src/app/property_editor_factory.cpp" line="344" />
         <source>Executable files (*.exe);;All files (*.*)</source>
         <translation>可执行文件 (*.exe);;所有文件 (*.*)</translation>
     </message>
     <message>
-        <location filename="../src/app/property_editor_factory.cpp" line="191" />
+        <location filename="../src/app/property_editor_factory.cpp" line="347" />
         <source>Select File</source>
         <translation>选择文件</translation>
     </message>
     <message>
-        <location filename="../src/app/property_editor_factory.cpp" line="251" />
+        <location filename="../src/app/property_editor_factory.cpp" line="407" />
         <source>Choose color ...</source>
         <translation>选择颜色...</translation>
     </message>
@@ -4080,109 +4828,145 @@ Last modified: %3</source>
 <context>
     <name>Mayo::WidgetGuiDocument</name>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="112" />
+        <location filename="../src/app/widget_gui_document.cpp" line="114" />
+        <location filename="../src/app/widget_gui_document.cpp" line="573" />
         <source>Fit All</source>
         <translation>适合所有</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="114" />
+        <location filename="../src/app/widget_gui_document.cpp" line="116" />
         <source>Edit Grid</source>
         <translation>编辑网格</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="117" />
+        <location filename="../src/app/widget_gui_document.cpp" line="119" />
         <source>Edit clip planes</source>
         <translation>编辑剖切平面</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="120" />
+        <location filename="../src/app/widget_gui_document.cpp" line="122" />
         <source>Explode assemblies</source>
         <translation>爆炸装配体</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="123" />
+        <location filename="../src/app/widget_gui_document.cpp" line="125" />
         <source>Measure shapes</source>
         <translation>测量形状</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="126" />
+        <location filename="../src/app/widget_gui_document.cpp" line="128" />
         <source>Auto color parts</source>
         <translation>自动着色零件</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="318" />
+        <location filename="../src/app/widget_gui_document.cpp" line="378" />
         <source>Select a planar face to create a section plane</source>
         <translation>请选择一个平面以创建剖切面</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="324" />
+        <location filename="../src/app/widget_gui_document.cpp" line="384" />
         <source>Selected face is not planar</source>
         <translation>所选面不是平面</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="664" />
+        <location filename="../src/app/widget_gui_document.cpp" line="566" />
+        <location filename="../src/app/widget_gui_document.cpp" line="578" />
+        <source>Normal To</source>
+        <translation>正视于</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="567" />
+        <source>Auto Color</source>
+        <translation>自动着色</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="568" />
+        <location filename="../src/app/widget_gui_document.cpp" line="579" />
+        <source>Section</source>
+        <translation>剖面视图</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="569" />
+        <source>Wireframe</source>
+        <translation>线框</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="570" />
+        <location filename="../src/app/widget_gui_document.cpp" line="580" />
+        <location filename="../src/app/widget_gui_document.cpp" line="779" />
         <source>Isometric</source>
         <translation>等轴测</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="665" />
+        <location filename="../src/app/widget_gui_document.cpp" line="571" />
+        <source>Shaded+Edges</source>
+        <translation>带边着色</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="572" />
+        <location filename="../src/app/widget_gui_document.cpp" line="581" />
+        <source>Measure</source>
+        <translation>测量</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_gui_document.cpp" line="780" />
         <source>Back</source>
         <translation>后视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="666" />
+        <location filename="../src/app/widget_gui_document.cpp" line="781" />
         <source>Front</source>
         <translation>前视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="667" />
+        <location filename="../src/app/widget_gui_document.cpp" line="782" />
         <source>Left</source>
         <translation>左视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="668" />
+        <location filename="../src/app/widget_gui_document.cpp" line="783" />
         <source>Right</source>
         <translation>右视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="669" />
+        <location filename="../src/app/widget_gui_document.cpp" line="784" />
         <source>Top</source>
         <translation>俯视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="670" />
+        <location filename="../src/app/widget_gui_document.cpp" line="785" />
         <source>Bottom</source>
         <translation>仰视</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="674" />
+        <location filename="../src/app/widget_gui_document.cpp" line="789" />
         <source>&lt;b&gt;Left-click&lt;/b&gt;: popup menu of pre-defined views
 &lt;b&gt;CTRL+Left-click&lt;/b&gt;: apply '%1' view</source>
         <translation>&lt;b&gt;左键单击&lt;/b&gt;：预定义视图弹出菜单&lt;br&gt;
 &lt;b&gt;CTRL+左键单击&lt;/b&gt;：应用“%1”视图</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="713" />
+        <location filename="../src/app/widget_gui_document.cpp" line="828" />
         <source>Show/hide items</source>
         <translation>显示/隐藏项目</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="721" />
+        <location filename="../src/app/widget_gui_document.cpp" line="836" />
         <source>Show all</source>
         <translation>显示全部</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="722" />
+        <location filename="../src/app/widget_gui_document.cpp" line="837" />
         <source>Show selection</source>
         <translation>显示所选</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="723" />
+        <location filename="../src/app/widget_gui_document.cpp" line="838" />
         <source>Hide selection</source>
         <translation>隐藏所选</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_gui_document.cpp" line="724" />
+        <location filename="../src/app/widget_gui_document.cpp" line="839" />
         <source>Show only selection</source>
         <translation>仅显示所选</translation>
     </message>
@@ -4513,6 +5297,17 @@ File: `%2`</source>
     </message>
     <message>
         <location filename="../src/app/widget_measure.ui" line="290" />
+        <source>Pin to 3D</source>
+        <translation>钉住到 3D</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_measure.ui" line="297" />
+        <location filename="../src/app/widget_measure.cpp" line="510" />
+        <source>Clear Pinned</source>
+        <translation>清除钉住</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_measure.ui" line="304" />
         <source>Copy</source>
         <translation>复制</translation>
     </message>
@@ -4547,9 +5342,14 @@ File: `%2`</source>
         <translation>体积单位</translation>
     </message>
     <message>
-        <location filename="../src/app/widget_measure.cpp" line="431" />
+        <location filename="../src/app/widget_measure.cpp" line="469" />
         <source>Select entities to measure</source>
         <translation>选择要测量的实体</translation>
+    </message>
+    <message>
+        <location filename="../src/app/widget_measure.cpp" line="510" />
+        <source>Clear Pinned (%1)</source>
+        <translation>清除钉住 (%1)</translation>
     </message>
 </context>
 <context>
